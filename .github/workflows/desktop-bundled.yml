@@ -2,7 +2,7 @@ name: Auleno desktop checks
 
 on:
   push:
-    branches: [feat/desktop-bundled-backend, feat/desktop-workspace-polish, feat/auleno-brand-redesign, feat/auleno-stage-6]
+    branches: [feat/desktop-bundled-backend, feat/desktop-workspace-polish, feat/auleno-brand-redesign, feat/auleno-stage-6, feat/5.6a-desktop-drive]
   workflow_dispatch:
     inputs:
       previous_run:
