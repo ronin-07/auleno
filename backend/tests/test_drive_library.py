@@ -126,3 +126,17 @@ def test_folder_scan_failure_keeps_old_index(client, monkeypatch):
     monkeypatch.setattr(drive, '_children', fail)
     assert client.post('/api/drive/scan').status_code == 502
     assert client.get('/api/drive/index').json()['files'][0]['id'] == 'oldPdf123'
+
+
+def test_drive_marks_require_raw_document_preservation():
+    from app.models import Resource
+    from pydantic import ValidationError
+
+    raw = dict(id="r", course_id="c", title="Lecture", source="drive",
+               drive_file_id="synthetic_pdf", last_page=7,
+               pdf_marks=[dict(page=7, bookmarked=True, note="example")])
+    resource = Resource.model_validate(raw)
+    assert "pdf_marks" not in resource.model_dump(mode="json")
+    assert resource.storage_document(raw)["pdf_marks"] == raw["pdf_marks"]
+    with pytest.raises(ValidationError):
+        Resource.model_validate(dict(raw, unknown_future_field=True))

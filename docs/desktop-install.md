@@ -7,6 +7,8 @@ or terminal commands. The test installers offer a personal workspace and a
 separate sample workspace with two PDFs and a task. Public builds open the
 personal workspace directly. The workspace location is under **Settings → Storage**.
 
+For historical 5.5A fixtures, see the [archived prototype guide](https://github.com/ronin-07/auleno/blob/1614c5299e92afe7c9ecf12d89db1aa6a01261a7/docs/desktop-prototype.md).
+
 ## Install
 
 In the successful **Auleno desktop checks** run under **GitHub Actions**,

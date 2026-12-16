@@ -46,3 +46,8 @@ client_secret*.json
 .venv/
 .venv*/
 venv/
+
+# Local development notes
+/AGENTS.md
+/docs/auleno-handoff/
+/Auleno_Codex_Workspace_Handoff/

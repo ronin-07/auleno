@@ -10,6 +10,14 @@ Built to support a university study routine, originally for coursework at DTU. T
 
 The web landing and login, native welcome, launch screen and Focus workspace use the shared Auleno design kit. See the [visual QA checklist](docs/premium-visual-experience.md) and [desktop build guide](docs/desktop-install.md).
 
+## Desktop development
+
+Build for Windows x64 and macOS Apple Silicon. The desktop app packages the frontend in `web/` and the local service in `backend/`. Both directories are required.
+
+[Build or install the desktop app](docs/desktop-install.md). Use a disposable workspace for testing.
+
+Keep desktop work on feature branches. The live Web workspace deploys from `main`.
+
 ## Workspace
 
 <!-- Add authentic, sanitized screenshots only after the capture and rights review in docs/screenshots/README.md. -->
@@ -45,6 +53,8 @@ The two Vercel services share one origin. Local development uses SQLite and loop
 **Stack:** Next.js 16, React 19, TypeScript, Python, FastAPI, Pydantic, Firebase Authentication/Firestore, SQLite, Google Drive API, Vercel and GitHub Actions. See [architecture](docs/architecture.md) for actual module boundaries and storage contracts.
 
 ## Getting started
+
+For the native app, use the [desktop build instructions](docs/desktop-install.md#build-from-source). The commands below run the shared components in a browser.
 
 Use Node.js 24 LTS (latest patched 24.x) and Python 3.12 to match CI. The root `.nvmrc` selects the Node major for compatible version managers; on Windows install/select Node 24 using your existing version manager or the official installer. Verify `node --version` and `py -3.12 --version` before creating the virtual environment. The frontend lockfile and generated Python requirements are committed together with their dependency inputs. Use `requirements.txt` for production and `requirements-dev.txt` for local development and tests (includes runtime dependencies). No Firebase or Drive account is necessary for the basic local workspace.
 
@@ -121,7 +131,9 @@ Pop-Location
 
 ## Current limitations
 
-Owner-only hosted access; manual Drive scans; no direct local-file upload endpoint, offline synchronization or DTU Learn API integration. PDF preview uses a native browser viewer; links and rendering can vary by browser. SQLite data is not automatically imported into Firestore. Browser E2E automation, containerized development and distributed observability remain planned, not implemented.
+Desktop supports locally linked and imported PDFs. Direct Google Drive access is under review. Backup and restore are deferred.
+
+The hosted workspace remains owner-only with manual Drive scans. Web-to-desktop migration was cancelled. No workspace sync is planned for the current release.
 
 ## License
 

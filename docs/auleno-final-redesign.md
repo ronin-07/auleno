@@ -1,6 +1,6 @@
 # Auleno final redesign verification
 
-The local branch starts at merged premium redesign d8b86c2. It retains the existing Next.js and Tauri applications, Firebase auth, academic data and calculations, Google Drive integrations, SQLite workspaces, PDF.js, and the existing installation identifiers and versions. The implementation phases and resumption instructions are in the [checkpoint](auleno-final-redesign-checkpoint.md).
+The local branch starts at merged premium redesign d8b86c2. It retains the existing Next.js and Tauri applications, Firebase auth, academic data and calculations, Google Drive integrations, SQLite workspaces, PDF.js, and the existing installation identifiers and versions. See the [historical checkpoint](https://github.com/ronin-07/auleno/blob/1614c5299e92afe7c9ecf12d89db1aa6a01261a7/docs/auleno-final-redesign-checkpoint.md) for the original implementation sequence.
 
 ## Visual changes
 
@@ -22,15 +22,15 @@ The local branch starts at merged premium redesign d8b86c2. It retains the exist
 | macOS | Same bundle ID, executable, storage paths and existing ad hoc signing. | Build Apple Silicon DMG and verify Finder, Dock, scaling, and replacement from previous build. |
 | GitHub | Local feature branch and reversible commits. | No push, merge, workflow dispatch, release or publishing without authorization. |
 
-## PowerShell checks
+## Historical PowerShell checks
 
 From the repository root, using Node 24.x and Python 3.12:
 
 ```powershell
-git switch feat/auleno-final-redesign
-git log --oneline d8b86c2..HEAD
-git diff --name-status d8b86c2..HEAD
-git diff --check d8b86c2..HEAD
+git show f6094fa
+git log --oneline d8b86c2..f6094fa
+git diff --name-status d8b86c2..f6094fa
+git diff --check d8b86c2..f6094fa
 python scripts/check_credentials.py
 npm --prefix web ci --no-audit --no-fund
 npm --prefix web test
