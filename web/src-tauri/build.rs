@@ -6,6 +6,7 @@ fn main() {
             "desktop_set_pdf_drop_target",
             "desktop_take_pdf_drop",
             "desktop_add_pdfs",
+            "desktop_sources",
             "desktop_relink_pdf",
             "desktop_switch_workspace",
             "desktop_move_workspace",

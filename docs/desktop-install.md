@@ -34,7 +34,7 @@ download and unzip the artifact for your platform.
 3. Open **Study → Desktop prototype PDFs → Week resources**. Use the open
    buttons next to the sample textbook and scan. Check outline navigation,
    PDF search, zoom, split view, and minimizing and expanding the reader.
-4. In **Resources → Upload file**, select **Link to original**, choose two PDFs,
+4. In **Resources → Add PDFs → This computer**, select **Link to original**, choose two PDFs,
    and check their names before adding them. Remove one from the selection if
    needed. Choose a course and week, a course-wide location, or **My PDFs**.
    Repeat with **Import a copy** and one of the same originals. Use the
@@ -66,6 +66,24 @@ download and unzip the artifact for your platform.
 
 Actions records installer size and the time to the first successful native
 workspace request. The provisional target is **50 MB per installer**.
+
+## Watched folders
+
+In a personal workspace, open **Resources → Add PDFs → Watched folders**. Choose a folder with the native picker. Auleno checks it and its subfolders every 30 seconds while open. Use **Refresh** for an immediate check. Review the list, select up to 30 PDFs, choose storage and destination, then add them. Stopping a watch leaves existing resources and originals in place.
+
+Linked PDFs reflect changes at the same path when reopened. Imported copies are independent. If the original moves, use **Locate file** on its existing link. A watched folder only suggests paths that are new to the library. It does not silently replace files, update copies or remove annotations. Locally synced cloud files must be readable by the operating system.
+
+Each personal workspace can watch eight folders. A scan examines up to 10,000 entries per root and returns up to 500 new PDFs. Choose smaller subfolders for larger libraries. Hidden dot entries, symbolic links, junctions and managed copies are skipped.
+
+## Direct Google Drive imports
+
+Open **Resources → Add PDFs → Google Drive**, choose a destination, then select PDFs in the system browser. Google Drive for desktop and user-supplied keys are unnecessary. This imports offline copies, up to 30 files, 100 MiB each and 250 MiB total. Identical Drive content in the same course and week is skipped. Changed content becomes a separate copy. The app does not upload documents or retain OAuth credentials between imports.
+
+### Publisher configuration
+
+1. Enable the Google Drive and Google Picker APIs in the publisher project. Configure the OAuth audience, consent screen and test users. Create a Desktop app OAuth client per target platform. Follow the [Google desktop Picker guide](https://developers.google.com/workspace/drive/picker/guides/desktop-mobile-picker) and [installed app authorization guide](https://developers.google.com/identity/protocols/oauth2/native-app).
+2. For a local build set `AULENO_GOOGLE_DESKTOP_CLIENT_ID` to that platform's public client ID before building the Tauri app. For the desktop workflow use the GitHub Actions repository variables `AULENO_GOOGLE_CLIENT_WINDOWS` and `AULENO_GOOGLE_CLIENT_MACOS`. Do not supply a Web client, private key or client secret. An unconfigured build keeps local sources available and disables the Drive action.
+3. On both operating systems verify consent, cancellation, denied access, offline retry, duplicate import and reopening an imported copy offline with synthetic files before distribution. Confirm Google accepts the desktop client and PKCE exchange. Complete any required publisher verification. The system browser returns to a temporary IPv4 loopback listener. Only the `drive.file` scope is requested. The application uses read operations only.
 
 ## Build from source
 

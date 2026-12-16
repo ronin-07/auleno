@@ -50,6 +50,7 @@ fn main() {
             local_files::desktop_set_pdf_drop_target,
             local_files::desktop_take_pdf_drop,
             local_files::desktop_add_pdfs,
+            local_files::desktop_sources,
             local_files::desktop_relink_pdf,
             storage::desktop_switch_workspace,
             storage::desktop_move_workspace,

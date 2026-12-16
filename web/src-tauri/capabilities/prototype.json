@@ -13,6 +13,7 @@
     "core:window:allow-is-fullscreen",
     "core:window:allow-set-fullscreen",
     "allow-desktop-add-pdfs",
+    "allow-desktop-sources",
     "allow-desktop-relink-pdf",
     "allow-desktop-switch-workspace",
     "allow-desktop-move-workspace",

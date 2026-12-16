@@ -1,0 +1,165 @@
+"""Synthetic desktop imports. No Google account, provider calls or real workspace."""
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
+from threading import Event
+from time import monotonic
+from urllib.parse import parse_qs, urlsplit
+
+from fastapi import FastAPI, HTTPException
+from fastapi.testclient import TestClient
+import httpx
+import pytest
+
+from app.storage import SQLiteStore
+import desktop_drive as drive
+from desktop_workspace import DesktopWorkspace, OWNER, FILE_RECORDS
+
+PDF = b'%PDF-1.4\nsample'
+HEADERS = {'x-study-hub-picker': 'test-picker'}
+
+
+def workspace(tmp_path, sample=False):
+    root = tmp_path / 'workspace'
+    store = SQLiteStore(str(root / 'workspace.sqlite3'))
+    ws = DesktopWorkspace(store, root, 'test-picker', lambda tx: None,
+                          lambda tx, record: tx.create('resources', record.model_dump(mode='json')),
+                          legacy_profile=False, sample=sample)
+    ws.setup('blank')
+    app = FastAPI()
+    app.include_router(ws.router)
+    return ws, TestClient(app, headers=HEADERS)
+
+
+def source(client, action, **data):
+    return client.post('/api/desktop/sources', json={'action': action, **data})
+
+
+def test_source_access_boundaries(tmp_path, monkeypatch):
+    monkeypatch.delenv('AULENO_GOOGLE_DESKTOP_CLIENT_ID', raising=False)
+    _, client = workspace(tmp_path)
+    assert source(client, 'scan').json() == {'drive': False, 'folders': []}
+    assert source(client, 'drive').status_code == 503
+    client.headers.clear()
+    assert source(client, 'scan').status_code == 403
+    _, sample = workspace(tmp_path / 'sample', True)
+    assert source(sample, 'watch', path=str(tmp_path)).status_code == 403
+    assert source(sample, 'drive').status_code == 403
+
+
+@pytest.mark.parametrize('mode', ['copy', 'link'])
+def test_recursive_review_reopen_changed_file_and_forget(tmp_path, mode):
+    ws, client = workspace(tmp_path)
+    root = tmp_path / 'Goodnotes'
+    course = root / 'IDLCV'
+    course.mkdir(parents=True)
+    (root / 'skip.txt').write_text('ignored')
+    folder = source(client, 'watch', path=str(root)).json()['folders'][0]
+    assert folder['files'] == []
+    pdf = course / 'Week 1.PDF'
+    pdf.write_bytes(PDF)
+    assert len(source(client, 'watch', path=str(root)).json()['folders']) == 1
+    ws, client = workspace(tmp_path)
+    pending = source(client, 'scan').json()['folders'][0]
+    assert pending['files'][0]['name'] == str(pdf.relative_to(root))
+    assert ws.store.list(OWNER, 'resources') == []
+    args = dict(folder=folder['id'], files=[pending['files'][0]['id']], mode=mode)
+    pdf.write_bytes(PDF + b' updated')
+    assert source(client, 'add', **args).status_code == 409
+    args['files'] = [source(client, 'scan').json()['folders'][0]['files'][0]['id']]
+    assert source(client, 'add', **args).json()['added'] == 1
+    assert source(client, 'scan').json()['folders'][0]['files'] == []
+    row, = ws.store.list(OWNER, 'resources')
+    assert row['local_mode'] == mode
+    pdf.write_bytes(PDF)
+    result = client.get('/api/desktop/pdfs/' + row['id'])
+    assert result.content == (PDF if mode == 'link' else PDF + b' updated')
+    root.rename(tmp_path / 'moved')
+    assert source(client, 'scan').json()['folders'][0]['warning']
+    assert source(client, 'forget', folder=folder['id']).json()['folders'] == []
+    assert ws.store.list(OWNER, 'resources') == [row]
+
+
+def test_local_and_watch_share_validation(tmp_path):
+    ws, client = workspace(tmp_path)
+    root = tmp_path / 'input'
+    root.mkdir()
+    pdf = root / 'lecture.pdf'
+    pdf.write_bytes(PDF)
+    assert client.post('/api/desktop/pdfs', json={'mode': 'link', 'paths': [str(pdf)]}).json()['added'] == 1
+    (root / 'broken.pdf').write_bytes(b'Not PDF')
+    f, = source(client, 'watch', path=str(root)).json()['folders']
+    assert len(f['files']) == 1
+    assert source(client, 'add', folder=f['id'], files=[f['files'][0]['id']]).status_code == 415
+    assert source(client, 'add', folder=f['id'], files=[str(pdf)]).status_code == 409
+    assert len(ws.store.list(OWNER, 'resources')) == 1
+
+
+def test_picker_loopback_checks_state_and_pkce(monkeypatch):
+    monkeypatch.setenv('AULENO_GOOGLE_DESKTOP_CLIENT_ID', 'example.apps.googleusercontent.com')
+    with ThreadPoolExecutor(1) as pool:
+        def callback(params):
+            url = params['redirect_uri'][0]
+            assert url.startswith('http://127.0.0.1:')
+            with httpx.Client(trust_env=False) as client:
+                bad = client.get(url, params={'state': 'wrong', 'code': 'fake'})
+                good = client.get(url, params={'state': params['state'][0], 'code': 'local',
+                                               'picked_file_ids': 'fileA,fileB,fileB'})
+                return bad.status_code, good.status_code
+
+        def browser(url):
+            params = parse_qs(urlsplit(url).query)
+            assert params['scope'] == [drive.SCOPE]
+            assert params['trigger_onepick'] == ['true']
+            assert params['code_challenge_method'] == ['S256']
+            state['challenge'] = params['code_challenge'][0]
+            state['responses'] = pool.submit(callback, params)
+            return True
+
+        state = {}
+        monkeypatch.setattr(drive.webbrowser, 'open', browser)
+        ids, form = drive.authorize(Event(), monotonic() + 8)
+        assert ids == ['fileA', 'fileB']
+        assert state['responses'].result() == (403, 200)
+        digest = sha256(form['code_verifier'].encode()).digest()
+        assert drive.base64.urlsafe_b64encode(digest).decode().rstrip('=') == state['challenge']
+
+
+def test_drive_copy_dedup_and_atomic_failure(tmp_path, monkeypatch):
+    ws, client = workspace(tmp_path)
+    ids = ['fileA']
+    monkeypatch.setattr(drive, 'authorize', lambda *_: (ids, {'code': 'temporary'}))
+
+    def provider(request):
+        if request.url.host == 'oauth2.googleapis.com':
+            return httpx.Response(200, json={'access_token': 'ephemeral'})
+        assert request.url.host == 'www.googleapis.com'
+        assert request.headers['authorization'] == 'Bearer ephemeral'
+        if request.url.path.endswith('fileB'):
+            return httpx.Response(403)
+        if 'alt' in request.url.params:
+            return httpx.Response(200, content=PDF)
+        return httpx.Response(200, json={'name': 'My notes.pdf', 'size': str(len(PDF)),
+                                         'mimeType': 'application/pdf'})
+
+    real_client = httpx.Client
+    monkeypatch.setattr(drive.httpx, 'Client', lambda **kw: real_client(transport=httpx.MockTransport(provider), **kw))
+    ids.append('fileB')
+    assert source(client, 'drive').status_code == 502
+    assert not ws.store.list(OWNER, 'resources')
+    ids.pop()
+    assert source(client, 'drive').json()['added'] == 1
+    assert source(client, 'drive').json()['skipped'] == 1
+    row, = ws.store.list(OWNER, 'resources')
+    assert row['title'] == 'My notes.pdf' and row['local_mode'] == 'copy'
+    assert client.get('/api/desktop/pdfs/' + row['id']).content == PDF
+    record, = ws.store.list(OWNER, FILE_RECORDS)
+    assert record['path'] == '' and record['source_path'] == 'drive:' + sha256(PDF).hexdigest()
+
+
+def test_cancel_before_token_exchange(monkeypatch):
+    cancel = Event()
+    cancel.set()
+    monkeypatch.setattr(drive, 'authorize', lambda *_: (['fileA'], {}))
+    with pytest.raises(HTTPException) as error:
+        drive.import_drive(cancel, lambda _: pytest.fail('must not save'))
+    assert error.value.status_code == 409

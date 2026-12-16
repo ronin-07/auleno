@@ -27,10 +27,12 @@ jobs:
             runner: windows-2025
             target: x86_64-pc-windows-msvc
             bundles: nsis
+            oauth_variable: AULENO_GOOGLE_CLIENT_WINDOWS
           - platform: macos-arm64
             runner: macos-15
             target: aarch64-apple-darwin
             bundles: app,dmg
+            oauth_variable: AULENO_GOOGLE_CLIENT_MACOS
     env:
       TAURI_TARGET: ${{ matrix.target }}
       TAURI_BUNDLES: ${{ matrix.bundles }}
@@ -71,6 +73,8 @@ jobs:
         working-directory: web
         run: npm ci --no-audit --no-fund
       - name: Build the desktop installer
+        env:
+          AULENO_GOOGLE_DESKTOP_CLIENT_ID: ${{ vars[matrix.oauth_variable] }}
         working-directory: web
         shell: bash
         run: npm run desktop:build -- --target "$TAURI_TARGET" --bundles "$TAURI_BUNDLES" -- --locked

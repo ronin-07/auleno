@@ -131,7 +131,7 @@ Pop-Location
 
 ## Current limitations
 
-Desktop supports locally linked and imported PDFs. Direct Google Drive access is under review. Backup and restore are deferred.
+Desktop supports local PDF links, copies and watched folders. [Direct Drive imports](docs/desktop-install.md#direct-google-drive-imports) require a publisher-configured build and live acceptance testing. Backup and restore are deferred.
 
 The hosted workspace remains owner-only with manual Drive scans. Web-to-desktop migration was cancelled. No workspace sync is planned for the current release.
 

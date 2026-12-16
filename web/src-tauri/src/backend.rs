@@ -146,6 +146,9 @@ fn backend_command() -> Result<Command, String> {
     let executable = env::current_exe().map_err(|error| error.to_string())?;
     let backend_name = format!("studyhub-backend{}", env::consts::EXE_SUFFIX);
     let mut command = Command::new(executable.with_file_name(backend_name));
+    if let Some(client_id) = option_env!("AULENO_GOOGLE_DESKTOP_CLIENT_ID") {
+        command.env("AULENO_GOOGLE_DESKTOP_CLIENT_ID", client_id);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

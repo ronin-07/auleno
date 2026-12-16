@@ -13,6 +13,7 @@ import {
   applyDesktopTitleBar, desktopBuild, desktopLibraryId, enterDesktopFocusFullscreen, moveDesktopWorkspace, relinkDesktopPdf,
   switchDesktopWorkspace, type DesktopDestination, type DesktopSetup, type DesktopWorkspace,
 } from '@/lib/desktop';
+import { useDesktopSources } from '@/components/desktop-sources';
 import { DesktopLibrary } from '@/components/desktop-library';
 import { DesktopSettings, DesktopWelcome } from '@/components/desktop-settings';
 import { ResourceAssignmentFields, ResourceLibrary, ResourcesView, resourceKindLabels } from '@/components/resources-view';
@@ -128,6 +129,7 @@ export default function Page() {
   const [desktopDestination,setDesktopDestination] = useState<DesktopDestination|null>(null);
   const [desktopUploading,setDesktopUploading] = useState(false);
   const [desktopChanging,setDesktopChanging] = useState(false);
+  const desktopSources=useDesktopSources(Boolean(desktopBuild && desktopSetup?.initialized && desktopSetup.workspace==='personal' && !desktopChanging));
   const desktopChangeRef=useRef(false);
   const [relinking,setRelinking] = useState(false);
   const loadedUserRef=useRef<string|null>(null);
@@ -1635,7 +1637,7 @@ export default function Page() {
             busy={busy||focusBusy||desktopUploading||desktopChanging||relinking||pendingItems.size>0}
             onSwitch={openDesktopWorkspace}
             onMove={()=>changeDesktopWorkspace(moveDesktopWorkspace,true)}/>}
-          {tab==='library'&&desktopBuild&&desktopSetup&&<DesktopLibrary
+          {tab==='library'&&desktopBuild&&desktopSetup&&<DesktopLibrary sources={desktopSources}
             key={JSON.stringify(desktopDestination)} courses={data.courses}
             resources={data.resources} destination={desktopDestination} busy={busy||desktopUploading||pendingItems.size>0}
             canDrop={!pdfOpening&&!pdfPickerOpen&&(!pdf||pdfSession.minimized)&&!desktopChanging}

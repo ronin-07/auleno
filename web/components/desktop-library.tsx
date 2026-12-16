@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useState, type ComponentProps } from 'react';
 import { FileDown, FileText, HardDrive, Link2, LoaderCircle, Plus, X } from 'lucide-react';
+import { SourceImport, type useDesktopSources } from '@/components/desktop-sources';
 import { Card, SectionTitle } from '@/components/common';
 import { ResourceRemovalDialog } from '@/components/resource-removal-dialog';
 import { ResourceAssignmentFields, ResourceLibrary, ResourcesView } from '@/components/resources-view';
@@ -17,12 +18,15 @@ const fileModes = [
   { id: 'copy', title: 'Import a copy', detail: 'Store a copy in Auleno.', icon: HardDrive },
 ] as const;
 
-export function DesktopLibrary({ courses, resources, destination, busy, canDrop, run, onUpdated, onOpen, onUploading }: {
+export function DesktopLibrary({ sources, courses, resources, destination, busy, canDrop, run, onUpdated, onOpen, onUploading }: {
+  sources: ReturnType<typeof useDesktopSources>;
   courses: Course[]; resources: Resource[]; destination: DesktopDestination | null;
   busy: boolean; run: ComponentProps<typeof ResourceRemovalDialog>['run'];
   canDrop: boolean;
   onUpdated: () => Promise<boolean>; onOpen: (resource: Resource) => void; onUploading: (pending: boolean) => void;
 }) {
+  const [source, setSource] = useState<'local' | 'watch' | 'drive'>('local');
+  const available = sources?.folders.reduce((count, folder) => count + folder.files.length, 0) ?? 0;
   const [open, setOpen] = useState(destination !== null);
   const [courseId, setCourse] = useState(destination?.courseId ?? '');
   const [week, setWeek] = useState(destination?.weekNumber ?? 0);
@@ -66,6 +70,7 @@ export function DesktopLibrary({ courses, resources, destination, busy, canDrop,
   const onDropEvent = useEffectEvent((event: DesktopPdfDrop) => {
     setDragging(event.type === 'enter' && dropAvailable);
     if (event.type === 'drop' && dropAvailable) {
+      setSource('local');
       setOpen(true);
       void select(() => takeDesktopPdfDrop(event.target, event.id, Boolean(examPaperId)));
     }
@@ -92,6 +97,7 @@ export function DesktopLibrary({ courses, resources, destination, busy, canDrop,
       setSelectedFiles([]);
       setSelection(null);
       setOpen(false);
+      void sources?.refresh();
       const refreshed = await onUpdated();
       const added = mode === 'link' ? 'linked' : 'imported';
       setStatus(`${result.added} PDF${result.added === 1 ? '' : 's'} ${added}${result.skipped ? ` · ${result.skipped} already added` : ''}`);
@@ -108,13 +114,27 @@ export function DesktopLibrary({ courses, resources, destination, busy, canDrop,
   return <ResourcesView dropping={dragging && dropAvailable} action={
     <button type="button" className="btn secondary" aria-expanded={open} aria-controls={open ? 'desktop-upload-panel' : undefined}
         disabled={blocked} onClick={() => setOpen(current => !current)}>
-        <Plus size={16} aria-hidden="true"/> Upload file
+        <Plus size={16} aria-hidden="true"/> Add PDFs
     </button>
   }>
     {!open && <p className="resource-drop-hint"><FileDown size={16} aria-hidden="true"/> Drop PDFs here to add them</p>}
+    {!open && available > 0 && !destination?.examPaperId && <button className="btn small secondary" type="button" disabled={blocked}
+      onClick={() => { setOpen(true); setSource('watch'); }}>Review {available} new {available === 1 ? 'PDF' : 'PDFs'}</button>}
     {open && <Card className="resource-upload-panel">
-      <form id="desktop-upload-panel" onSubmit={event => { event.preventDefault(); void add(); }}>
-        <SectionTitle title="Upload file"/>
+      <SectionTitle title="Add PDFs"/>
+      {sources && !destination?.examPaperId && <div className="desktop-file-selection" role="group" aria-label="PDF source">
+        {(['local','watch','drive'] as const).map(id => <button key={id} type="button" disabled={blocked}
+          className={'btn small '+(source === id ? 'primary' : 'secondary')} aria-pressed={source === id}
+          onClick={() => { setSource(id); setError(''); setStatus(''); }}>
+          {{local:'This computer',watch:'Watched folders',drive:'Google Drive'}[id]}
+        </button>)}
+      </div>}
+      {sources && source !== 'local' ? <SourceImport key={source} sources={sources} drive={source === 'drive'}
+        courses={activeCourses} initial={destination} busy={blocked} onUploading={onUploading}
+        onImported={async message => {
+          setStatus(message); setOpen(false); setFilter('');
+          if (!await onUpdated()) setError('Refresh Resources to see your PDFs.');
+        }}/> : <form id="desktop-upload-panel" onSubmit={event => { event.preventDefault(); void add(); }}>
         <fieldset className="desktop-storage-options" aria-label="How to store the PDFs" disabled={blocked}>
           {fileModes.map(({ id, title, detail, icon: Icon }) =>
             <label key={id} className={`btn small desktop-storage-option ${mode === id ? 'primary' : 'secondary'}`}>
@@ -150,7 +170,7 @@ export function DesktopLibrary({ courses, resources, destination, busy, canDrop,
           </button>
         </div>
         {examPaperId && selectedFiles.length > 1 && <p className="muted">Choose one solution PDF for this exam paper.</p>}
-      </form>
+      </form>}
     </Card>}
     {status && <p className="desktop-library-feedback muted" role="status">{status}</p>}
     {error && <p className="desktop-library-feedback exam-attempt-error" role="alert">{error}</p>}

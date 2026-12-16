@@ -90,7 +90,9 @@ class DesktopWorkspace:
         self.personal_directory = personal_directory
         if legacy_profile and not self.status()['initialized']:
             self.store.put(OWNER, SETTINGS, {'id': SETUP_ID, 'mode': 'sample'})
+        from desktop_sources import DesktopSources
         self.router = APIRouter(prefix='/api/desktop')
+        self.router.add_api_route('/sources', DesktopSources(self).handle, methods=['POST'])
         self.router.add_api_route('/setup', self.status, methods=['GET'])
         self.router.add_api_route('/setup', self.choose_setup, methods=['POST'])
         self.router.add_api_route('/pdfs', self.add, methods=['POST'])
@@ -125,10 +127,15 @@ class DesktopWorkspace:
 
     def add(self, batch: AddPdfs, x_study_hub_picker: str = Header(default='')):
         self.require_picker(x_study_hub_picker)
+        return self.add_selected(batch)
+
+    def add_selected(self, batch: AddPdfs, sources=None, *, watch_root=None):
         course_id = batch.course_id or LIBRARY_ID
         if course_id == LIBRARY_ID and batch.week_number is not None:
             raise HTTPException(422, 'Choose a course before assigning a week.')
         paths = list(dict.fromkeys(selected_pdf(value) for value in batch.paths))
+        if watch_root and any(not path.is_relative_to(watch_root) for path in paths):
+            raise HTTPException(409, 'The selected PDF moved outside the watched folder.')
         if batch.exam_paper_id and (batch.kind != 'exam_solution' or len(paths) != 1):
             raise HTTPException(422, 'Choose one solution PDF for this exam paper.')
         with self.lock:
@@ -143,10 +150,10 @@ class DesktopWorkspace:
             written = []
             try:
                 for path in paths:
-                    original = os.path.normcase(str(path))
+                    original, title = sources[path] if sources else (os.path.normcase(str(path)), path.name)
                     if original in originals:
                         continue
-                    resource = Resource(course_id=course_id, week_number=batch.week_number, title=path.name[:240],
+                    resource = Resource(course_id=course_id, week_number=batch.week_number, title=title[:240],
                                         source='local', local_mode=batch.mode, kind=batch.kind, exam_paper_id=batch.exam_paper_id)
                     file, size = open_pdf(path)
                     with file:
@@ -164,7 +171,7 @@ class DesktopWorkspace:
                                     remaining -= len(chunk)
                                 if file.read(1):
                                     raise HTTPException(409, 'A PDF changed during import. Please retry.')
-                    additions.append((resource, {'id': resource.id, 'path': str(path), 'source_path': original}))
+                    additions.append((resource, {'id': resource.id, 'path': '' if sources else str(path), 'source_path': original}))
                     originals.add(original)
 
                 def save(tx):

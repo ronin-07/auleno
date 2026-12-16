@@ -129,12 +129,27 @@ def check_backend(executable: Path, data: Path, previous: Path | None = None) ->
     if previous:
         print('The new bundle reopened a workspace from the previous installer. Completed tasks, linked and imported PDFs, reading position and bookmarks were retained.')
 
-    with open_backend(data / 'blank-profile') as (token, _):
+    with open_backend(data / 'blank-profile') as (token, picker):
         headers = {'X-Study-Hub-Session': token}
         assert not call('/desktop/setup', headers)['initialized']
         assert call('/desktop/setup', headers, method='POST', body={'mode': 'blank'})['initialized']
         assert call('/snapshot', headers)['courses'] == []
         assert not (data / 'blank-profile' / 'samples').exists()
+        native = {**headers, 'X-Study-Hub-Picker': picker}
+        watched = data / 'inbox'
+        watched.mkdir()
+        watch = {'action': 'watch', 'path': str(watched)}
+        call('/desktop/sources', headers, method='POST', body=watch, status=403)
+        assert not call('/desktop/sources', native, method='POST', body=watch)['folders'][0]['files']
+        (watched / 'notes.pdf').write_bytes(pdf)
+        scan = {'action': 'scan'}
+        folder, = call('/desktop/sources', native, method='POST', body=scan)['folders']
+        add = {'action': 'add', 'folder': folder['id'], 'files': [folder['files'][0]['id']], 'mode': 'copy'}
+        assert call('/desktop/sources', native, method='POST', body=add)['added'] == 1
+        assert not call('/desktop/sources', native, method='POST', body=scan)['folders'][0]['files']
+        resource, = call('/snapshot', headers)['resources']
+        assert call(f"/desktop/pdfs/{resource['id']}", headers, raw=True) == pdf
+
     def change(*options, success=True):
         result = subprocess.run([str(executable), '--data-dir', str(data), *options],
                                 env=packaged_environment(), capture_output=True, text=True, timeout=20)

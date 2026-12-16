@@ -269,6 +269,49 @@ pub async fn desktop_relink_pdf(
     Ok(true)
 }
 
+#[tauri::command]
+pub async fn desktop_sources(
+    app: tauri::AppHandle,
+    action: String,
+    folder: Option<String>,
+    files: Option<Vec<String>>,
+    mode: Option<String>,
+    destination: Option<Destination>,
+) -> Result<Value, String> {
+    let path = match action.as_str() {
+        "watch" => {
+            let handle = app.clone();
+            let picked = tauri::async_runtime::spawn_blocking(move || {
+                let dialog = handle.dialog().file().set_title("Watch a folder for PDFs");
+                let dialog = match handle.get_webview_window("main") {
+                    Some(window) => dialog.set_parent(&window),
+                    None => dialog,
+                };
+                dialog.blocking_pick_folder()
+            })
+            .await
+            .map_err(|error| error.to_string())?;
+            let Some(folder) = picked else {
+                return Ok(Value::Null);
+            };
+            let root = folder.into_path().map_err(|error| error.to_string())?;
+            Some(root.into_os_string().into_string().map_err(|_| "Invalid folder name.")?)
+        }
+        "scan" | "forget" | "add" | "drive" | "cancel" => None,
+        _ => return Err("Unknown document source.".into()),
+    };
+    let mut body = json!({
+        "action": action, "path": path, "folder": folder,
+        "files": files.unwrap_or_default(), "mode": mode.as_deref().unwrap_or("link"),
+    });
+    if let Some(target) = destination {
+        body["course_id"] = json!(target.course_id);
+        body["week_number"] = json!(target.week_number);
+        body["kind"] = json!(target.kind);
+    }
+    post(app, "/api/desktop/sources".to_owned(), body).await
+}
+
 async fn post(app: tauri::AppHandle, path: String, body: Value) -> Result<Value, String> {
     let credentials =
         tauri::async_runtime::spawn_blocking(move || app.state::<Backend>().session())
@@ -278,7 +321,7 @@ async fn post(app: tauri::AppHandle, path: String, body: Value) -> Result<Value,
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(3))
-        .timeout(Duration::from_secs(120))
+        .timeout(Duration::from_secs(if body["action"] == "drive" { 330 } else { 120 }))
         .build()
         .map_err(|error| error.to_string())?;
     let origin = if cfg!(windows) {

@@ -36,6 +36,17 @@ async function desktopCommand<T>(command: string, args: Record<string, unknown> 
   }
 }
 
+export type DesktopSourceState = {
+  drive: boolean;
+  folders: { id: string; name: string; warning: string; files: { id: string; name: string }[] }[];
+};
+
+export function desktopSource<T>(action: 'watch' | 'scan' | 'forget' | 'add' | 'drive' | 'cancel', options: {
+  folder?: string; files?: string[]; mode?: DesktopPdfMode; destination?: DesktopDestination;
+} = {}) {
+  return desktopCommand<T>('desktop_sources', { action, ...options });
+}
+
 export function selectDesktopPdfs(single: boolean) {
   return desktopCommand<DesktopPdfSelection | null>('desktop_select_pdfs', { single });
 }
