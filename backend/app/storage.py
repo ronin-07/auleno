@@ -303,25 +303,55 @@ class SQLiteStore:
         db.execute('INSERT OR REPLACE INTO documents VALUES (?,?,?,?)',
                    (uid, 'focus_summary', 'state', json.dumps(stats)))
 
-    def focus_overview(self, uid: str, week_start: int) -> dict[str, Any]:
-        """One compact view; SQLite scans remain local and do not cost cloud reads."""
+    def snapshot_rows(self, uid: str, kinds: tuple[str, ...], week_start: int | None):
+        """Read the whole snapshot at a single SQLite revision on a worker thread."""
         with self.lock, self.connect() as db:
-            db.execute('BEGIN IMMEDIATE')
+            db.execute('BEGIN')
+            rows = [[json.loads(row[0]) for row in db.execute(
+                'SELECT payload FROM documents WHERE uid=? AND kind=? ORDER BY id', (uid, kind)
+            )] for kind in kinds]
+            if week_start is not None:
+                rows.append(self._compact_focus(db, uid, week_start))
+            return rows
+
+    def focus_overview(self, uid: str, week_start: int) -> dict[str, Any]:
+        return self.snapshot_rows(uid, (), week_start)[0]
+
+    def _compact_focus(self, db, uid, week_start):
+        row = db.execute("SELECT payload FROM documents WHERE uid=? AND kind='focus_summary' AND id='state'",
+                         (uid,)).fetchone()
+        if row:
+            stats = json.loads(row[0])
+        else:
             stats = self._focus_totals(db, uid)
             self._write_focus_totals(db, uid, stats)
-            rows = db.execute('SELECT payload FROM documents WHERE uid=? AND kind=?',
-                              (uid, 'sessions')).fetchall()
-            sessions = [json.loads(r['payload']) for r in rows]
-        finished = sorted((s for s in sessions if recorded_focus_seconds(s) > 0),
-                          key=lambda s: s.get('ended_at') or 0, reverse=True)
-        chosen = {s['id']: s for s in finished[:5]}
-        for s in finished:
-            if (s.get('ended_at') or 0) >= week_start:
-                chosen[s['id']] = s
-        for s in sessions:
-            if s.get('status') in ('running', 'paused'):
-                chosen[s['id']] = s
-        return {'sessions': list(chosen.values()), 'focus_stats': stats}
+
+        # Only decode current, active and recent sessions in Python. Preserve
+        # the previous stable ID tie-break for equal end times.
+        rows = db.execute("""
+            WITH history AS (
+                SELECT id, payload, json_extract(payload, '$.status') AS status,
+                       coalesce(json_extract(payload, '$.ended_at'), 0) AS ended,
+                       json_extract(payload, '$.focus_seconds') AS seconds
+                FROM documents WHERE uid=? AND kind='sessions'
+            ), older AS (
+                SELECT id, payload, ended FROM history
+                WHERE status='finished' AND seconds>0 AND ended<?
+                ORDER BY ended DESC, id LIMIT 5
+            )
+            SELECT id, payload, ended FROM history
+            WHERE status IN ('running','paused') OR (status='finished' AND seconds>0 AND ended>=?)
+            UNION ALL SELECT id, payload, ended FROM older
+            ORDER BY ended DESC, id
+        """, (uid, week_start, week_start))
+        sessions, active = [], []
+        for record in rows:
+            session = json.loads(record['payload'])
+            if session['status'] != 'finished':
+                active.append(session)
+            elif len(sessions) < 5 or record['ended'] >= week_start:
+                sessions.append(session)
+        return {'sessions': sessions + active, 'focus_stats': stats}
 
     def update_focus_atomic(self, uid: str, identifier: str, mutate: FocusMutation) -> dict[str, Any]:
         with self.lock, self.connect() as db:

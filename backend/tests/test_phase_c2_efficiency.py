@@ -138,3 +138,13 @@ def test_drive_scan_second_pass_is_read_only_for_unchanged_index(api, monkeypatc
     assert second.status_code == 200, second.text
     assert second.json()['changes'] == {'added':0,'updated':0,'removed':0}
     assert second.json()['count'] == 1
+
+
+def test_compact_read_reuses_totals_and_keeps_whole_week(api, monkeypatch):
+    _, main = api
+    store = main.app_store
+    for i in range(20):
+        store.put('local-owner', 'sessions', {'id': str(i), 'ended_at': i, 'status': 'finished', 'focus_seconds': 1})
+    assert len(store.focus_overview('local-owner', 13)['sessions']) == 7
+    monkeypatch.setattr(store, '_write_focus_totals', lambda *_: pytest.fail('unchanged summary rewritten'))
+    assert [s['ended_at'] for s in store.focus_overview('local-owner', 18)['sessions']] == [19, 18, 17, 16, 15]

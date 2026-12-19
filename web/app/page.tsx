@@ -1047,12 +1047,13 @@ export default function Page() {
       const timeout=window.setTimeout(()=>{timedOut=true;controller.abort();},PDF_FETCH_TIMEOUT_MS);
       try{
         if(pdfSessionRef.current.tabs.length>=maxPdfTabs)throw new Error(`Close a PDF tab before opening another. Up to ${maxPdfTabs} can be open.`);
+        const availableBytes=pdfSessionRef.current.tabs.reduce((remaining,tab)=>remaining-tab.bytes,maxPdfTabBytes);
         const cached=pdfCache.get(fileId);
         const download=resource?.source==='local'
-          ? pdfBlob(`/api/desktop/pdfs/${encodeURIComponent(resource.id)}`,user,controller.signal)
+          ? pdfBlob(`/api/desktop/pdfs/${encodeURIComponent(resource.id)}`,user,controller.signal,undefined,undefined,availableBytes)
           : pdfBlob(`/api/drive/files/${encodeURIComponent(fileId)}/pdf`,user,controller.signal,cached,progress=>{
             setPdfOpening(current=>current?.requestId===requestId&&current.status==='loading'?{...current,progress}:current);
-          });
+          },availableBytes);
         const [body, reader]=await Promise.all([download,import('@/components/pdf-workspace')]);
         if(controller.signal.aborted||!pdfRequestGateRef.current.isCurrent(requestId))return;
         if(pdfSessionRef.current.tabs.reduce((sum,tab)=>sum+tab.bytes,body.blob.size)>maxPdfTabBytes){

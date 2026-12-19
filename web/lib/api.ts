@@ -53,9 +53,7 @@ export async function api<T>(route: string, user: User | null, options?: { metho
       cache: 'no-store',
       signal: controller?.signal ?? externalSignal,
     });
-    // The timeout covers the response headers. Keep external cancellation
-    // connected through body reading when a refresh has been superseded.
-    if (timer !== null) clearTimeout(timer);
+    // Keep cancellation and the deadline active until JSON parsing completes.
     if (!res.ok) {
       let details = `${res.status} ${res.statusText}`;
       try { const e = await res.json(); if (typeof e.detail === 'string') details = e.detail; } catch {}
@@ -70,7 +68,7 @@ export async function api<T>(route: string, user: User | null, options?: { metho
 }
 /** Authorize the PDF even when a validated copy may already be in memory. */
 export async function pdfBlob(route: string, user: User | null, signal?: AbortSignal, cached?: CachedPdf,
-  onProgress?: (fraction: number) => void): Promise<{ blob: Blob; etag: string | null }> {
+  onProgress?: (fraction: number) => void, availableBytes = Infinity): Promise<{ blob: Blob; etag: string | null }> {
   const token = user ? await user.getIdToken() : null;
   signal?.throwIfAborted();
   const res = await requestApi(route, {
@@ -86,6 +84,11 @@ export async function pdfBlob(route: string, user: User | null, signal?: AbortSi
   if (!res.ok) throw new ApiRequestError(`PDF retrieval failed (${res.status})`, res.status);
   const length = Number(res.headers.get('content-length'));
   const encoding = res.headers.get('content-encoding');
+  const overBudget = 'Close a PDF tab to make room for this document.';
+  if (Number.isSafeInteger(length) && length > availableBytes && (!encoding || encoding === 'identity')) {
+    await res.body?.cancel().catch(() => undefined);
+    throw new Error(overBudget);
+  }
   let download = res;
   if (!desktop && onProgress && res.body && Number.isSafeInteger(length) && length > 0 &&
       (!encoding || encoding === 'identity')) {
@@ -105,6 +108,7 @@ export async function pdfBlob(route: string, user: User | null, signal?: AbortSi
     download = new Response(body, { headers: res.headers });
   }
   const received = await download.blob();
+  if (received.size > availableBytes) throw new Error(overBudget);
   signal?.throwIfAborted();
   // The native HTTP response exposes headers separately from its Blob body.
   const nativeType = desktop ? res.headers.get('content-type') : null;

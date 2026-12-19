@@ -104,9 +104,7 @@ async def snapshot(user: User = Depends(current_user), compact: bool = False,
             tasks.append(asyncio.to_thread(app_store.focus_overview, user.uid, week_start))
         rows = await asyncio.gather(*tasks)
     else:
-        rows = [all_docs(user.uid, kind) for kind in kinds]
-        if compact:
-            rows.append(app_store.focus_overview(user.uid, week_start))
+        rows = await asyncio.to_thread(app_store.snapshot_rows, user.uid, kinds, week_start if compact else None)
     result = dict(zip(kinds, rows))
     result['resources'] = [{key: value for key, value in entry.items() if key != 'pdf_marks'} for entry in result['resources']]
     if compact:

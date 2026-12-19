@@ -85,3 +85,13 @@ test('the current workspace link immediately changes Resources filters after lin
   const unlinked = { ...file, links: driveLinksByFile([]).get(file.id) ?? [] };
   assert.deepEqual(filterIndexedPdfs([unlinked], 'unlinked', ''), [unlinked]);
 });
+
+test('reader cancels a known oversized response before materializing the blob',async t=>{
+  let cancelled=false;
+  t.mock.method(globalThis,'fetch',async()=>({
+    ok:true,status:200,headers:new Headers({'content-length':'51'}),
+    body:{cancel:async()=>{cancelled=true;}},blob:()=>assert.fail('downloaded oversized PDF'),
+  }));
+  await assert.rejects(pdfBlob('/pdf',null,undefined,undefined,undefined,50),/Close a PDF tab/);
+  assert.equal(cancelled,true);
+});

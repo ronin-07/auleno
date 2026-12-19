@@ -136,3 +136,11 @@ test('superseded API reads can still be aborted while reading the response body'
   controller.abort();
   await rejected;
 });
+
+test('workspace deadline also cancels a stalled JSON body',async t=>{
+  t.mock.method(globalThis,'fetch',async(_route,{signal})=>({
+    ok:true,status:200,
+    json:()=>new Promise((_resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true})),
+  }));
+  await assert.rejects(api('/api/snapshot',null,{timeoutMs:20}),{name:'AbortError'});
+});
