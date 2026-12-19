@@ -18,12 +18,12 @@ PDF = b'%PDF-1.4\nsample'
 HEADERS = {'x-study-hub-picker': 'test-picker'}
 
 
-def workspace(tmp_path, sample=False):
+def workspace(tmp_path, sample=False, beta=False):
     root = tmp_path / 'workspace'
     store = SQLiteStore(str(root / 'workspace.sqlite3'))
     ws = DesktopWorkspace(store, root, 'test-picker', lambda tx: None,
                           lambda tx, record: tx.create('resources', record.model_dump(mode='json')),
-                          legacy_profile=False, sample=sample)
+                          legacy_profile=False, sample=sample, beta=beta)
     ws.setup('blank')
     app = FastAPI()
     app.include_router(ws.router)
@@ -32,6 +32,24 @@ def workspace(tmp_path, sample=False):
 
 def source(client, action, **data):
     return client.post('/api/desktop/sources', json={'action': action, **data})
+
+
+def test_sample_sources_are_separate(tmp_path):
+    personal, owner = workspace(tmp_path / 'personal')
+    sample, tester = workspace(tmp_path / 'sample', sample=True, beta=True)
+    sample.personal_directory = personal.directory
+    assert sample.drive.key != personal.drive.key
+    assert source(tester, 'watch', path=str(personal.directory)).status_code == 422
+    folder = tmp_path / 'lectures'
+    folder.mkdir()
+    original = folder / 'lesson.pdf'
+    original.write_bytes(PDF)
+    watch, = source(tester, 'watch', path=str(folder)).json()['folders']
+    assert source(tester, 'add', folder=watch['id'], files=[watch['files'][0]['id']], mode='copy').json()['added'] == 1
+    assert not source(owner, 'scan').json()['folders']
+    assert not personal.store.list(OWNER, 'resources')
+    assert original.read_bytes() == PDF
+    assert len(sample.store.list(OWNER, 'resources')) == 1
 
 
 def test_source_access_boundaries(tmp_path, monkeypatch):
@@ -267,9 +285,10 @@ def test_cancel_during_commit_reports_finishing(tmp_path):
         assert source(client, 'drive').status_code == 409
 
 @pytest.mark.parametrize('offline', [True, False])
-def test_drive_links_refresh_and_recovery(tmp_path, monkeypatch, offline):
+@pytest.mark.parametrize('sample', [True, False])
+def test_drive_links_refresh_and_recovery(tmp_path, monkeypatch, offline, sample):
     import desktop_sync as sync
-    ws, client = workspace(tmp_path)
+    ws, client = workspace(tmp_path, sample=sample, beta=True)
     vault = {}
     def credentials(key, value=None):
         if value is not None:

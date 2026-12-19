@@ -74,8 +74,8 @@ class DesktopSources:
         ws.require_picker(x_study_hub_picker)
         if request.action in ('cancel', 'progress'):
             return ws.import_status(request.action == 'cancel')
-        if ws.sample or not ws.status()['initialized']:
-            raise HTTPException(403, 'Use your personal workspace for document sources.')
+        if (ws.sample and not ws.beta) or not ws.status()['initialized']:
+            raise HTTPException(403, 'Set up a supported workspace before adding documents.')
         destination = request.model_dump(include={'course_id', 'week_number', 'kind'})
         if request.action in ('sync', 'disconnect'):
             return ws.drive.handle(request)
@@ -99,13 +99,18 @@ class DesktopSources:
         ws = self.workspace
         store = ws.store
         managed = ws.copies.resolve()
+        personal = ws.personal_directory.resolve() if ws.sample and ws.personal_directory else None
+
+        def overlaps_personal(root):
+            return personal and (root.is_relative_to(personal) or personal.is_relative_to(root))
+
         if request.action == 'watch':
             try:
                 root = Path(request.path or '')
                 if not root.is_absolute():
                     raise ValueError()
                 root = root.resolve(strict=True)
-                if root == root.parent or not root.is_dir() or root.is_relative_to(managed):
+                if root == root.parent or not root.is_dir() or root.is_relative_to(managed) or overlaps_personal(root):
                     raise ValueError()
             except (OSError, RuntimeError, ValueError):
                 raise HTTPException(422, 'Choose a readable document folder outside managed storage.') from None
@@ -129,6 +134,8 @@ class DesktopSources:
             if request.action == 'add' and request.folder != watch['id']:
                 continue
             root = Path(watch['path'])
+            if overlaps_personal(root):
+                continue
             found, warning = discover(root, known, managed)
             if request.action == 'add':
                 ids = list(dict.fromkeys(request.files))
