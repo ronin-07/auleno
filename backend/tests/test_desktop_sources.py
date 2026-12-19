@@ -163,3 +163,60 @@ def test_cancel_before_token_exchange(monkeypatch):
     with pytest.raises(HTTPException) as error:
         drive.import_drive(cancel, lambda _: pytest.fail('must not save'))
     assert error.value.status_code == 409
+
+
+@pytest.mark.parametrize('empty', [False, True])
+def test_incomplete_workspace_preserves_recoverable_file(tmp_path, empty):
+    from desktop_storage import check_workspace, DATABASE
+    root = tmp_path / 'pdfs'
+    root.mkdir()
+    pdf = root / ('a' * 32 + '.pdf')
+    pdf.write_bytes(PDF)
+    if empty:
+        (tmp_path / DATABASE).touch()
+    for _ in range(2):
+        with pytest.raises(ValueError, match='Restore'):
+            check_workspace(tmp_path, tmp_path / DATABASE, None)
+        assert pdf.read_bytes() == PDF
+
+
+def test_reclaim_respects_legacy_links_and_unknown_pdfs(tmp_path):
+    ws, client = workspace(tmp_path)
+    original = tmp_path / 'original.pdf'
+    original.write_bytes(PDF)
+    def add(mode, path):
+        return client.post('/api/desktop/pdfs', json={'mode': mode, 'paths': [str(path)]})
+    assert add('copy', original).status_code == 200
+    copied, = ws.copies.glob('*.pdf')
+    unknown = ws.copies / ('a' * 32 + '.pdf')
+    unknown.write_bytes(PDF)
+    assert add('link', copied).status_code == 422
+    assert add('link', original).status_code == 200
+    linked = next(key for key, mode in ws.local_resources().items() if mode == 'link')
+    assert client.post(f'/api/desktop/pdfs/{linked}/relink', json={'path': str(copied)}).status_code == 422
+    ws.store.put(OWNER, FILE_RECORDS, {'id': linked, 'path': str(copied), 'source_path': str(copied)})
+    before = ws.local_resources()
+    ws.store.delete(OWNER, 'resources', copied.stem)
+    ws.reclaim_copies(before)
+    assert client.get('/api/desktop/pdfs/' + linked).content == PDF
+    assert unknown.read_bytes() == original.read_bytes() == PDF
+
+
+def test_failed_relocation_keeps_source_and_can_retry(tmp_path, monkeypatch):
+    import desktop_storage as storage
+    ws, client = workspace(tmp_path)
+    original = tmp_path / 'original.pdf'
+    original.write_bytes(PDF)
+    assert client.post('/api/desktop/pdfs', json={'mode': 'copy', 'paths': [str(original)]}).status_code == 200
+    copy, = ws.copies.glob('*.pdf')
+    parent = tmp_path / 'destination'
+    parent.mkdir()
+    with monkeypatch.context() as patch:
+        patch.setattr(storage.shutil, 'copy2', lambda src, dst: dst.write_bytes(b'partial'))
+        with pytest.raises(ValueError, match='verification'):
+            storage.move_personal_workspace(ws.directory, parent)
+    assert copy.read_bytes() == PDF and (ws.directory / storage.DATABASE).exists()
+    storage.move_personal_workspace(ws.directory, parent)
+    target = storage.load_workspaces(ws.directory).personal
+    assert (target / 'pdfs' / copy.name).read_bytes() == PDF
+    assert original.read_bytes() == PDF

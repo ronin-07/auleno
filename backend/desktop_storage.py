@@ -1,6 +1,7 @@
 """Profile selection and relocating a closed personal desktop workspace."""
 from contextlib import closing
 from dataclasses import dataclass, replace
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -69,9 +70,31 @@ def activate_workspace(root: Path, mode: str) -> None:
     save_workspaces(root, replace(load_workspaces(root), active=mode))
 
 
+def check_workspace(directory: Path, database: Path, workspaces: Workspaces | None):
+    """Fail closed before SQLite creates a replacement for a missing store."""
+    relocated = (workspaces and workspaces.configured and directory == workspaces.personal
+                 and directory.name == 'Study Hub Workspace')
+    if not database.is_file() or not database.stat().st_size:
+        if relocated or database.exists() or any((directory / 'pdfs').glob('*.pdf')):
+            raise ValueError('Workspace database missing or empty. Restore it before reopening. PDFs preserved.')
+        return
+    with closing(sqlite3.connect(database.as_uri() + '?mode=ro', uri=True)) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='documents'").fetchone():
+            raise ValueError('Workspace database is incomplete. Restore it before reopening.')
+
+
+def pdf_digest(path):
+    with path.open('rb') as file:
+        return hashlib.file_digest(file, 'sha256').digest()
+
+
 def move_personal_workspace(root: Path, parent: Path) -> None:
     workspaces = load_workspaces(root)
     source = workspaces.personal.resolve()
+    database = source / DATABASE
+    check_workspace(source, database, workspaces)
+    if not database.is_file():
+        raise ValueError('Open the personal workspace before moving it.')
     target = parent.resolve(strict=True) / 'Study Hub Workspace'
     if target == source:
         return
@@ -86,7 +109,6 @@ def move_personal_workspace(root: Path, parent: Path) -> None:
     except FileExistsError:
         raise ValueError('This folder already contains a Study Hub Workspace. Choose another folder.') from None
 
-    database = source / DATABASE
     copies = source / 'pdfs'
     files = [path for path in copies.glob('*.pdf') if IMPORTED_PDF.fullmatch(path.name) and path.is_file()]
     linked_paths = set()
@@ -95,6 +117,12 @@ def move_personal_workspace(root: Path, parent: Path) -> None:
             with (closing(sqlite3.connect(database.as_uri() + '?mode=ro', uri=True)) as original,
                   closing(sqlite3.connect(target / DATABASE)) as copy):
                 original.backup(copy)
+                required = {f'{row[0]}.pdf' for row in original.execute("""
+                    SELECT id FROM documents WHERE uid='local-owner' AND kind='resources'
+                    AND json_extract(payload, '$.local_mode')='copy'
+                """)}
+                if not required.issubset({path.name for path in files}):
+                    raise ValueError('Imported PDFs are missing. Restore them before moving the workspace.')
                 # A user may also have linked to a managed copy from a different library entry.
                 for payload, in original.execute('''
                     SELECT file.payload FROM documents AS file JOIN documents AS resource
@@ -103,10 +131,19 @@ def move_personal_workspace(root: Path, parent: Path) -> None:
                         AND json_extract(resource.payload, '$.local_mode')='link'
                 '''):
                     linked_paths.add(os.path.normcase(json.loads(payload)['path']))
+        else:
+            raise ValueError('Workspace became unavailable. Reconnect it and try again.')
+        with closing(sqlite3.connect((target / DATABASE).as_uri() + '?mode=ro', uri=True)) as reopened:
+            if reopened.execute('PRAGMA integrity_check').fetchall() != [('ok',)]:
+                raise ValueError('Workspace verification failed. Original files preserved.')
+            reopened.execute('SELECT id FROM documents LIMIT 1')
         if files:
             (target / 'pdfs').mkdir()
             for path in files:
-                shutil.copy2(path, target / 'pdfs' / path.name)
+                destination = target / 'pdfs' / path.name
+                shutil.copy2(path, destination)
+                if pdf_digest(path) != pdf_digest(destination):
+                    raise ValueError('PDF verification failed. Original files preserved.')
         save_workspaces(root, replace(workspaces, personal=target))
     except Exception:
         for path in files:

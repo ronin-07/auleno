@@ -82,6 +82,9 @@ def create_app(files: list[Path], scratch: Path, snapshot_read: Event | None = N
     prototype_database = scratch / f'desktop-prototype-{fixture_key}.sqlite3'
     legacy_profile = picker_token is not None and prototype_database.is_file()
     database = prototype_database if picker_token is None or legacy_profile else scratch / 'workspace.sqlite3'
+    if picker_token is not None:
+        from desktop_storage import check_workspace
+        check_workspace(scratch, database, workspaces)
     os.environ.update(STUDY_HUB_AUTH_MODE='local', STORAGE_BACKEND='sqlite',
                       SQLITE_PATH=str(database), CORS_ORIGINS='')
     from app.main import app as workspace, app_store, create_resource_in_workspace
@@ -112,7 +115,6 @@ def create_app(files: list[Path], scratch: Path, snapshot_read: Event | None = N
                                    create_resource_in_workspace, legacy_profile=legacy_profile,
                                    beta=beta, sample=sample,
                                    personal_directory=workspaces.personal if workspaces else None)
-        desktop.reclaim_copies()
         if snapshot_read is not None:
             desktop.setup('sample')
         elif workspaces is not None and (sample or not beta or workspaces.configured):
@@ -137,13 +139,15 @@ def create_app(files: list[Path], scratch: Path, snapshot_read: Event | None = N
                 return JSONResponse({'detail': 'This prototype serves only its selected PDF fixtures.'}, status_code=404)
         elif path != '/health':
             return JSONResponse({'detail': 'Not found'}, status_code=404)
-        response = await call_next(request)
-        if desktop and response.status_code < 300 and (
-            request.method == 'DELETE' and path.startswith('/api/resources/')
+        removal = desktop and (
+            request.method == 'DELETE' and path.startswith('/api/resources/') and path.count('/') == 3
             or request.method == 'POST' and (path.startswith('/api/resources/') and path.endswith('/remove')
                                              or path.startswith('/api/courses/') and path.endswith('/permanent-delete'))
-        ):
-            await run_in_threadpool(desktop.reclaim_copies)
+        )
+        before = await run_in_threadpool(desktop.local_resources) if removal else None
+        response = await call_next(request)
+        if before and response.status_code < 300:
+            await run_in_threadpool(desktop.reclaim_copies, before)
         if snapshot_read is not None and path == '/api/snapshot':
             if response.status_code == 200:
                 snapshot_read.set()

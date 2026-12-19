@@ -5,6 +5,7 @@ import hmac
 import os
 from pathlib import Path
 import re
+import shutil
 import stat
 from threading import RLock
 from typing import Literal
@@ -136,6 +137,8 @@ class DesktopWorkspace:
         paths = list(dict.fromkeys(selected_pdf(value) for value in batch.paths))
         if watch_root and any(not path.is_relative_to(watch_root) for path in paths):
             raise HTTPException(409, 'The selected PDF moved outside the watched folder.')
+        if batch.mode == 'link' and any(path.is_relative_to(self.copies.resolve()) for path in paths):
+            raise HTTPException(422, 'Choose the original PDF outside managed storage or import a copy.')
         if batch.exam_paper_id and (batch.kind != 'exam_solution' or len(paths) != 1):
             raise HTTPException(422, 'Choose one solution PDF for this exam paper.')
         with self.lock:
@@ -159,6 +162,8 @@ class DesktopWorkspace:
                     with file:
                         if batch.mode == 'copy':
                             self.copies.mkdir(exist_ok=True)
+                            if shutil.disk_usage(self.copies).free < size:
+                                raise HTTPException(507, 'Not enough free space to copy the selected PDFs.')
                             destination = self.copies / f'{resource.id}.pdf'
                             with destination.open('xb') as output:
                                 written.append(destination)
@@ -197,6 +202,8 @@ class DesktopWorkspace:
     def relink(self, identifier: str, choice: RelinkPdf, x_study_hub_picker: str = Header(default='')):
         self.require_picker(x_study_hub_picker)
         path = selected_pdf(choice.path)
+        if path.is_relative_to(self.copies.resolve()):
+            raise HTTPException(422, 'Choose a PDF outside managed storage.')
         file, _ = open_pdf(path)
         file.close()
 
@@ -247,18 +254,26 @@ class DesktopWorkspace:
         try:
             path.unlink(missing_ok=True)
         except OSError:
-            # The reader can still be closing the file on Windows. Retry on next launch.
+            # The reader can still be closing the file on Windows. Preserve the file for recovery.
             pass
 
-    def reclaim_copies(self):
+    def local_resources(self):
+        return {r['id']: r['local_mode'] for r in self.store.list(OWNER, 'resources')
+                if r.get('source') == 'local' and r.get('local_mode') in ('copy', 'link')}
+
+    def reclaim_copies(self, before):
+        # Only a successful explicit removal authorizes cleanup. Unknown files
+        # may be the only recoverable copies after an interrupted restore.
         with self.lock:
-            resources = {resource['id']: resource for resource in self.store.list(OWNER, 'resources')}
-            records = self.store.list(OWNER, FILE_RECORDS)
-            for entry in records:
-                if entry['id'] not in resources:
-                    self.store.delete(OWNER, FILE_RECORDS, entry['id'])
-            copied = {entry['id'] for entry in records
-                      if resources.get(entry['id'], {}).get('local_mode') == 'copy'}
-            for path in self.copies.glob('*.pdf'):
-                if re.fullmatch('[0-9a-f]{32}', path.stem) and path.stem not in copied:
-                    self.remove_copy(path)
+            remaining = self.local_resources()
+            records = {r['id']: r for r in self.store.list(OWNER, FILE_RECORDS)}
+            linked = {Path(r['path']).resolve() for key, r in records.items()
+                      if remaining.get(key) == 'link' and r.get('path')}
+            for key in before.keys() - remaining.keys():
+                if key not in records:
+                    continue
+                if before[key] == 'copy' and re.fullmatch('[0-9a-f]{32}', key):
+                    path = self.copies / f'{key}.pdf'
+                    if path.resolve() not in linked:
+                        self.remove_copy(path)
+                self.store.delete(OWNER, FILE_RECORDS, key)
