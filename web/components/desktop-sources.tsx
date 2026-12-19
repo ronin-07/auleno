@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { suggestDestination } from '@/lib/drive-suggestion';
 import { Cloud, FolderPlus, LoaderCircle, RefreshCw } from 'lucide-react';
 import { desktopSource, type DesktopSourceState, type DesktopDestination, type DesktopPdfMode } from '@/lib/desktop';
 import { ResourceAssignmentFields } from '@/components/resources-view';
@@ -57,7 +58,33 @@ export function useDesktopSources(enabled: boolean, drive: boolean) {
       document.removeEventListener('visibilitychange', resume);
     };
   }, [enabled, refresh]);
-  return enabled ? { folders, drive, error, refresh, scanning } : null;
+  const [status,setStatus]=useState('Checking Drive…');
+  const [linked,setLinked]=useState<{id:string;name:string;offline:boolean}[]>([]);
+  const [connected,setConnected]=useState(false);
+  const [syncing,setSyncing]=useState(false);
+  const syncingRef=useRef(false);
+  const sync=useCallback(async()=>{
+    if(!enabled||!drive||syncingRef.current)return;
+    syncingRef.current=true;
+    setSyncing(true);
+    try {
+      const result=await desktopSource<{connected:boolean;count:number;failed:number;linked?:typeof linked}>('sync');
+      setConnected(result.connected);
+      setLinked(result.linked??[]);
+      setStatus(!result.connected?'Choose PDFs to connect Google Drive.':result.failed?
+        result.failed+' PDFs could not sync. Check access and retry.':
+        result.count+' linked · Last checked '+new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}));
+    } catch {setStatus('Sync paused. Check your connection or reconnect Drive.');}
+    finally {syncingRef.current=false;setSyncing(false);}
+  },[enabled,drive]);
+  useEffect(()=>{
+    if(!enabled||!drive)return;
+    void sync();
+    const timer=setInterval(sync,900000);
+    window.addEventListener('online',sync);
+    return ()=>{clearInterval(timer);window.removeEventListener('online',sync);};
+  },[enabled,drive,sync]);
+  return enabled ? { folders, drive, error, refresh, scanning, sync, syncing, status, connected, linked } : null;
 }
 
 type ImportProgress = {phase: string; cancelled: boolean};
@@ -105,19 +132,42 @@ export function SourceImport({ sources, drive, courses, initial, busy, onUploadi
   const [checked, setChecked] = useState<string[]>([]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [picked,setPicked]=useState<{id:string;name:string;size:number}[]>([]);
+  const [marked,setMarked]=useState<string[]>([]);
+  const chosen=picked.filter(f=>marked.includes(f.id));
+  const suggestion=suggestDestination(chosen.map(f=>f.name),courses);
+  const sync=sources.sync;
+  const availability=async(id:string,offline:boolean)=>{
+    setPending(true);setError('');onUploading(true);
+    try {
+      await desktopSource('availability',{files:[id],mode:offline?'link':'copy'});
+      await sync();
+    } catch(failure){setError(failure instanceof Error?failure.message:'Could not update storage.');}
+    finally {setPending(false);onUploading(false);}
+  };
+  const account=async(action:'pick'|'disconnect')=>{
+    setError('');setPending(true);onUploading(true);
+    try {
+      const result=await desktopSource<{files?:typeof picked}>(action);
+      setPicked(result.files??[]);setMarked((result.files??[]).map(f=>f.id));
+      void sync();
+    } catch(failure){setError(failure instanceof Error?failure.message:'Drive unavailable.');}
+    finally {setPending(false);onUploading(false);}
+  };
   const folder = sources.folders.find(f => f.id === folderId) ?? sources.folders[0];
   const selected = folder?.files.filter(file => checked.includes(file.id)).map(file => file.id) ?? [];
   const blocked = pending || busy || (!drive && sources.scanning);
   const choose = (id: string) => { setFolder(id); setChecked([]); setError(''); };
   const submit = async () => {
-    if (blocked || (!drive && !selected.length)) return;
+    if (blocked || (drive ? !chosen.length : !selected.length)) return;
     setError(''); setPending(true); onUploading(true);
     try {
-      const result = await desktopSource<{added: number; skipped: number}>(drive ? 'drive' : 'add', {
-        folder: folder?.id, files: drive ? [] : selected, mode: drive ? 'copy' : mode,
+      const result = await desktopSource<{added: number; skipped: number}>(drive ? 'link' : 'add', {
+        folder: drive ? undefined : folder?.id, files: drive ? marked : selected, mode,
         destination: { courseId: courseId || undefined, weekNumber: courseId && week && !isExamResource(kind) ? week : undefined, kind },
       });
       setChecked([]);
+      if(drive){setMarked([]);setPicked([]);void sync();}
       void sources.refresh();
       await onImported(`${result.added} added · ${result.skipped} already in this destination`);
     } catch (failure) {
@@ -126,10 +176,34 @@ export function SourceImport({ sources, drive, courses, initial, busy, onUploadi
     } finally { setPending(false); onUploading(false); }
   };
   return <form id={drive ? 'desktop-drive-panel' : 'desktop-watch-panel'} onSubmit={event => { event.preventDefault(); void submit(); }}>
-    {drive ? <p className="desktop-storage-detail muted">
-      {sources.drive ? 'Choose up to 30 PDFs in your browser. Auleno saves offline copies. Changes in Drive won’t sync.'
-        : 'Google Drive is unavailable in this build. You can still add local PDFs or watch a synced folder.'}
-    </p> : <>
+    {drive ? sources.drive ? <>
+      <div className="desktop-file-selection drive-summary">
+        <span role="status">{sources.syncing?'Checking Drive…':sources.status}</span>
+        <button type="button" className="btn small secondary" disabled={blocked||sources.syncing} onClick={()=>void sync()}><RefreshCw size={15}/> Sync now</button>
+        {sources.connected&&<button type="button" className="btn small secondary" disabled={blocked||sources.syncing}
+          onClick={()=>void account('disconnect')}>Disconnect</button>}
+      </div>
+      <button type="button" className="btn secondary" disabled={blocked} onClick={()=>void account('pick')}>
+        <Cloud size={16}/> {sources.connected?'Choose PDFs in Google Drive':'Connect and choose PDFs'}
+      </button>
+      {!!sources.linked.length&&<details><summary>Manage offline copies</summary>
+        {sources.linked.map(file=><div key={file.id} className="desktop-file-selection">
+          <span style={{overflowWrap:'anywhere'}}>{file.name}</span>
+          <button type="button" className="btn small secondary" disabled={blocked||sources.syncing}
+            onClick={()=>void availability(file.id,file.offline)}>{file.offline?'Remove offline copy':'Make available offline'}</button>
+        </div>)}
+      </details>}
+      {picked.map(f=><p key={f.id}><label style={{overflowWrap:'anywhere'}}>
+        <input type="checkbox" disabled={blocked} checked={marked.includes(f.id)}
+          onChange={e=>setMarked(e.target.checked?[...marked,f.id]:marked.filter(id=>id!==f.id))}/>
+        {' '}{f.name} · {(f.size/1048576).toFixed(1)} MB</label></p>)}
+      {suggestion&&<button className="btn secondary small" disabled={blocked} type="button"
+        onClick={()=>{setCourse(suggestion.course.id);setWeek(suggestion.week);}}>
+        Use suggestion · {suggestion.course.code}{suggestion.week?' · Week '+suggestion.week:''}</button>}
+      <p><label><input type="checkbox" checked={mode==='copy'} disabled={blocked}
+        onChange={e=>setMode(e.target.checked?'copy':'link')}/> Make available offline</label></p>
+      <small>{mode==='copy'?'Keep '+(chosen.reduce((n,f)=>n+f.size,0)/1048576).toFixed(1)+' MB updated on this device.':'Internet required to open cloud links.'}</small>
+    </> : <p>Google Drive is unavailable in this build. You can still add local PDFs or watch a synced folder.</p> : <>
       <div className="desktop-file-selection">
         <button type="button" className="btn small secondary" disabled={blocked}
           onClick={() => void sources.refresh('watch')}><FolderPlus size={16}/> Watch folder</button>
@@ -173,9 +247,9 @@ export function SourceImport({ sources, drive, courses, initial, busy, onUploadi
       </fieldset>
       <div className="desktop-upload-footer">
         {pending && <ImportControls/>}
-        <button className="btn primary" type="submit" disabled={blocked}>
+        <button className="btn primary" type="submit" disabled={blocked||(drive&&!chosen.length)}>
           {pending ? <LoaderCircle className="spin" size={16}/> : drive && <Cloud size={16}/>}
-          {pending ? (drive ? 'Waiting for Google or downloading…' : 'Adding…') : drive ? 'Choose PDFs in Google Drive' : `Add ${selected.length} ${selected.length === 1 ? 'PDF' : 'PDFs'}`}
+          {pending ? (drive ? 'Waiting for Google or downloading…' : 'Adding…') : drive ? 'Link '+chosen.length+(chosen.length===1?' PDF':' PDFs') : `Add ${selected.length} ${selected.length === 1 ? 'PDF' : 'PDFs'}`}
         </button>
       </div>
     </>}

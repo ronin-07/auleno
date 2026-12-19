@@ -2240,3 +2240,10 @@ html[data-study-hub-theme="light"]{color-scheme:light}
 .reader-focus progress{width:100%;height:5px;accent-color:var(--teal);border:0}
 .reader-focus progress::-webkit-progress-bar{background:var(--line);border-radius:5px}
 .reader-focus progress::-webkit-progress-value{background:var(--teal);border-radius:5px}
+
+#desktop-drive-panel{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+#desktop-drive-panel>button{justify-self:start}
+#desktop-drive-panel .drive-summary{padding:12px;background:var(--soft);border:1px solid var(--line);border-radius:10px;flex-wrap:wrap}
+#desktop-drive-panel .drive-summary span{margin-right:auto}
+#desktop-drive-panel summary{cursor:pointer;font-weight:600}
+#desktop-drive-panel input[type=checkbox]{accent-color:var(--teal)}

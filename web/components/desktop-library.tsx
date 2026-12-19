@@ -126,7 +126,7 @@ export function DesktopLibrary({ sources, courses, resources, destination, busy,
       {sources && !destination?.examPaperId && <div className="desktop-file-selection" role="group" aria-label="PDF source">
         {(['local','watch','drive'] as const).map(id => <button key={id} type="button" disabled={blocked}
           className={'btn small '+(source === id ? 'primary' : 'secondary')} aria-pressed={source === id}
-          onClick={() => { setSource(id); setError(''); setStatus(''); }}>
+          onClick={() => { setSource(id); if(id==='drive')void sources.sync(); setError(''); setStatus(''); }}>
           {{local:'This computer',watch:'Watched folders',drive:'Google Drive'}[id]}
         </button>)}
       </div>}

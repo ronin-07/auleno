@@ -1062,7 +1062,7 @@ export default function Page() {
         if(pdfSessionRef.current.tabs.length>=maxPdfTabs)throw new Error(`Close a PDF tab before opening another. Up to ${maxPdfTabs} can be open.`);
         const availableBytes=pdfSessionRef.current.tabs.reduce((remaining,tab)=>remaining-tab.bytes,maxPdfTabBytes);
         const cached=pdfCache.get(fileId);
-        const download=resource?.source==='local'
+        const download=resource?.source==='local'||(desktopBuild&&resource?.source==='drive'&&resource.id!==resource.drive_file_id)
           ? pdfBlob(`/api/desktop/pdfs/${encodeURIComponent(resource.id)}`,user,controller.signal,undefined,undefined,availableBytes)
           : pdfBlob(`/api/drive/files/${encodeURIComponent(fileId)}/pdf`,user,controller.signal,cached,progress=>{
             setPdfOpening(current=>current?.requestId===requestId&&current.status==='loading'?{...current,progress}:current);
