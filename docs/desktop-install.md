@@ -77,7 +77,11 @@ Each personal workspace can watch eight folders. A scan examines up to 10,000 en
 
 ## Direct Google Drive imports
 
-Open **Resources → Add PDFs → Google Drive**, choose a destination, then select PDFs in the system browser. Google Drive for desktop and user-supplied keys are unnecessary. This imports offline copies, up to 30 files, 100 MiB each and 250 MiB total. Identical Drive content in the same course and week is skipped. Changed content becomes a separate copy. The app does not upload documents or retain OAuth credentials between imports.
+Open **Resources → Add PDFs → Google Drive** in your personal workspace. Select up to 30 PDFs in your system browser, review the destination and link them. Suggestions use course codes, titles and explicit week labels on this device. Choose **Make available offline** to keep updated copies (100 MiB per file, 250 MiB per import). Otherwise opening requires internet and uses temporary storage. Earlier standalone imports remain local.
+
+Auleno checks linked files on startup, every 15 minutes while running, on network reconnection and on opening the Drive tab or a linked PDF. **Sync now** checks all linked PDFs. An open reader keeps its current version until reopened. Verify page-based notes after document layout changes. **Manage offline copies** changes storage for an existing link. Disconnect clears the local Google credential and keeps offline PDFs. Remove the app from your Google account to revoke provider access.
+
+Google Picker may ask for consent when selecting new files. Auleno uses Windows Credential Manager or macOS Keychain for refresh credentials. External OAuth testing grants may expire after seven days. No user API keys or Google Drive desktop installation are needed.
 
 ### Publisher configuration
 
