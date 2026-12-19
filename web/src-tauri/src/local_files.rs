@@ -297,7 +297,7 @@ pub async fn desktop_sources(
             let root = folder.into_path().map_err(|error| error.to_string())?;
             Some(root.into_os_string().into_string().map_err(|_| "Invalid folder name.")?)
         }
-        "scan" | "forget" | "add" | "drive" | "cancel" | "progress" => None,
+        "scan" | "forget" | "add" | "drive" | "pick" | "link" | "sync" | "disconnect" | "availability" | "cancel" | "progress" => None,
         _ => return Err("Unknown document source.".into()),
     };
     let mut body = json!({
@@ -321,7 +321,7 @@ async fn post(app: tauri::AppHandle, path: String, body: Value) -> Result<Value,
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(3))
-        .timeout(Duration::from_secs(if body["action"] == "drive" { 330 } else { 120 }))
+        .timeout(Duration::from_secs(if body["action"] == "drive" || body["action"] == "pick" { 330 } else { 120 }))
         .build()
         .map_err(|error| error.to_string())?;
     let origin = if cfg!(windows) {

@@ -96,6 +96,8 @@ class DesktopWorkspace:
         if legacy_profile and not self.status()['initialized']:
             self.store.put(OWNER, SETTINGS, {'id': SETUP_ID, 'mode': 'sample'})
         from desktop_sources import DesktopSources
+        from desktop_sync import Drive
+        self.drive = Drive(self)
         self.router = APIRouter(prefix='/api/desktop')
         self.router.add_api_route('/sources', DesktopSources(self).handle, methods=['POST'])
         self.router.add_api_route('/setup', self.status, methods=['GET'])
@@ -263,10 +265,13 @@ class DesktopWorkspace:
     def pdf(self, identifier: str):
         resource = self.store.get(OWNER, 'resources', identifier)
         entry = self.store.get(OWNER, FILE_RECORDS, identifier)
-        if not resource or resource.get('source') != 'local' or not entry:
+        if resource and entry and entry.get('drive_id') and entry['drive_id'] == resource.get('drive_file_id'):
+            file, size = self.drive.read(entry)
+        elif resource and resource.get('source') == 'local' and entry:
+            path = self.copies / f'{identifier}.pdf' if resource['local_mode'] == 'copy' else Path(entry['path'])
+            file, size = open_pdf(path)
+        else:
             raise HTTPException(404, 'This PDF was removed.')
-        path = self.copies / f'{identifier}.pdf' if resource['local_mode'] == 'copy' else Path(entry['path'])
-        file, size = open_pdf(path)
 
         def content():
             try:
@@ -294,8 +299,8 @@ class DesktopWorkspace:
             pass
 
     def local_resources(self):
-        return {r['id']: r['local_mode'] for r in self.store.list(OWNER, 'resources')
-                if r.get('source') == 'local' and r.get('local_mode') in ('copy', 'link')}
+        return {r['id']: 'drive' if r.get('source') == 'drive' else r['local_mode'] for r in self.store.list(OWNER, 'resources')
+                if r.get('source') == 'drive' or (r.get('source') == 'local' and r.get('local_mode') in ('copy', 'link'))}
 
     def reclaim_copies(self, before):
         # Only a successful explicit removal authorizes cleanup. Unknown files
@@ -308,7 +313,7 @@ class DesktopWorkspace:
             for key in before.keys() - remaining.keys():
                 if key not in records:
                     continue
-                if before[key] == 'copy' and re.fullmatch('[0-9a-f]{32}', key):
+                if (before[key] == 'copy' or records[key].get('offline')) and re.fullmatch('[0-9a-f]{32}', key):
                     path = self.copies / f'{key}.pdf'
                     if path.resolve() not in linked:
                         self.remove_copy(path)

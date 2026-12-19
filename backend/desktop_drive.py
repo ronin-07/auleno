@@ -1,4 +1,4 @@
-"""One-shot Google Picker import. Authorization never enters the webview or SQLite."""
+"""Google Picker authorization and validated PDF transfers. Authorization never enters the webview or SQLite."""
 import base64
 import hashlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -74,7 +74,7 @@ def authorize(cancel: Event, deadline: float):
         redirect = f'http://{host}/callback'
         params = dict(client_id=client_id(), redirect_uri=redirect, response_type='code',
                       scope=SCOPE, prompt='consent', trigger_onepick='true', allow_multiple='true',
-                      mimetypes='application/pdf', access_type='online', state=state,
+                      mimetypes='application/pdf', access_type='offline', state=state,
                       code_challenge=challenge, code_challenge_method='S256')
         if not webbrowser.open('https://accounts.google.com/o/oauth2/v2/auth?' + urlencode(params)):
             raise HTTPException(503, 'Could not open your default browser.')

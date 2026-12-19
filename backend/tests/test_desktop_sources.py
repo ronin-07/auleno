@@ -264,3 +264,52 @@ def test_cancel_during_commit_reports_finishing(tmp_path):
         ws.import_phase = 'saving'
         assert source(client, 'cancel').json() == {'phase': 'saving', 'cancelled': False}
         assert source(client, 'drive').status_code == 409
+
+@pytest.mark.parametrize('offline', [True, False])
+def test_drive_links_refresh_and_recovery(tmp_path, monkeypatch, offline):
+    import desktop_sync as sync
+    ws, client = workspace(tmp_path)
+    vault = {}
+    def credentials(key, value=None):
+        if value is not None:
+            vault[key] = value
+        return vault.get(key)
+    monkeypatch.setattr(sync, 'credential', credentials)
+    monkeypatch.setattr(drive, 'authorize', lambda *_: (['fileA'], {'code': 'fake'}))
+    data = PDF
+    broken = False
+    def provider(req):
+        if req.url.path.endswith('/token'):
+            return httpx.Response(200, json={'access_token': 'test', 'refresh_token': 'temporary'})
+        if req.url.path.endswith('/about'):
+            return httpx.Response(200, json={'user': {'permissionId': 'one'}})
+        if req.url.params.get('alt'):
+            return httpx.Response(200, content=data[:-1] if broken else data)
+        return httpx.Response(200, json={'name':'Math.pdf','size':len(data),
+            'mimeType':'application/pdf','sha256Checksum':sha256(data).hexdigest()})
+    real = httpx.Client
+    monkeypatch.setattr(sync.httpx, 'Client', lambda **kw: real(transport=httpx.MockTransport(provider), **kw))
+    assert not source(client,'sync').json()['connected']
+    pick = source(client,'pick').json()
+    assert 'temporary' not in str(pick)
+    assert source(client,'link',files=['invalid']).status_code == 409
+    result = source(client,'link',files=[pick['files'][0]['id']],mode='copy' if offline else 'link')
+    assert result.json().get('added') == 1, result.text
+    identifier = ws.store.list(OWNER,'resources')[0]['id']
+    url = '/api/desktop/pdfs/'+identifier
+    assert client.get(url).content == PDF
+    assert bool(list(ws.copies.glob('*.pdf'))) == offline
+    data += b' updated'
+    broken = True
+    if offline:
+        assert source(client,'sync').json()['failed'] == 1
+        assert client.get(url).content == PDF
+    broken = False
+    ws.drive.expiry = 0
+    assert source(client,'sync').json()['failed'] == 0
+    assert client.get(url).content == data
+    for mode in ('copy','link','copy' if offline else 'link'):
+        assert source(client,'availability',files=[identifier],mode=mode).status_code == 200
+        assert bool(list(ws.copies.glob('*.pdf'))) == (mode=='copy')
+    assert source(client,'disconnect').json()['connected'] is False
+    assert client.get(url).status_code == (200 if offline else 503)
