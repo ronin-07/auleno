@@ -257,9 +257,9 @@
 .pdfjs-split-state { color: var(--muted); }
 .pdfjs-native-toolbar { padding: 6px 12px; font-size: .72rem; border-bottom: 1px solid var(--line); background: var(--paper); }
 .pdfjs-native-toolbar input { width: 48px; text-align: center; font-size: inherit; color: var(--text); background: var(--soft); border: 1px solid var(--line); border-radius: 7px; }
-.pdf-related-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.pdf-related-row .pdf-related { flex: 1; min-width: 0; }
-.pdf-related-row .pdf-open-beside { flex: none; padding-inline: 6px; }
+.pdf-related-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.pdf-related-row .pdf-related { flex: 1 1 150px; min-width: 0; }
+.pdf-related-row .pdf-open-beside { flex: none; margin-inline-start: auto; padding-inline: 6px; }
 
 .pdfjs-panes { flex: 1; display: grid; min-width: 0; min-height: 0; grid-template-columns: minmax(0, 1fr); }
 .pdfjs-panes.is-split { grid-template-columns: minmax(0, var(--pdf-split-first, 1fr)) var(--pdf-split-gutter) minmax(0, var(--pdf-split-second, 1fr)); }

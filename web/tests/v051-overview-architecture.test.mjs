@@ -38,7 +38,7 @@ test('Study progress clarifies scope without altering optimistic completion coun
 });
 
 test('Home course tiles summarize without duplicating priority action lists',()=>{
-  const tile = home.slice(home.indexOf('studyGroups.map(group=>'),home.indexOf('{studyGroups.length>3&&'));
+  const tile = home.slice(home.indexOf('studyGroups.map(group=>'),home.indexOf('{courseOverflow&&'));
   assert.match(tile,/weekTopic/);
   assert.match(tile,/todayCount/);
   assert.match(tile,/home-course-overview/);

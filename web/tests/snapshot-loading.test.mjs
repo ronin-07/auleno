@@ -144,3 +144,10 @@ test('workspace deadline also cancels a stalled JSON body',async t=>{
   }));
   await assert.rejects(api('/api/snapshot',null,{timeoutMs:20}),{name:'AbortError'});
 });
+
+test('desktop recovery distinguishes missing data from incompatible components',()=>{
+  const missing=describeSnapshotFailure(new Error('Workspace database missing or empty. Restore it before reopening.'),true);
+  assert.match(missing.description,/preserved/);
+  const mismatch=describeSnapshotFailure(new Error('Desktop components do not match. Reinstall the matching Auleno build.'),true);
+  assert.match(mismatch.description,/Reinstall/);
+});

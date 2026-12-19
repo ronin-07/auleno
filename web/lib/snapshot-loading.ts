@@ -79,6 +79,18 @@ export function createSnapshotCoordinator() {
 export function describeSnapshotFailure(error: unknown, desktop = false): SnapshotLoadProblem {
   const status = responseStatus(error);
   const http = error && typeof error === 'object' ? (error as HttpFailure) : {};
+  if (desktop && typeof http.message === 'string') {
+    if (/Workspace database (missing or empty|is incomplete)/.test(http.message)) return {
+      kind: 'startup', title: 'Workspace database needs recovery',
+      description: 'Your PDFs have been preserved. Reconnect the original storage or restore the matching workspace database from backup before retrying.',
+      diagnostics: 'Local database missing or incomplete.',
+    };
+    if (http.message.startsWith('Desktop components do not match.')) return {
+      kind: 'startup', title: 'Desktop components do not match',
+      description: 'Reinstall the matching Auleno build before opening your workspace.',
+      diagnostics: 'Unsupported local API version.',
+    };
+  }
   if (desktop) return {
     kind: 'startup',
     title: 'Could not open your local Auleno workspace',

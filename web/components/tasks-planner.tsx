@@ -309,7 +309,7 @@ export function TasksPlanner({items,resources,courses,user,busy,pendingItems,com
     </div>}
     <Card className={'planner-v05-shell'+(calendarOnly?' calendar-workspace-card':' planner-tasks-workspace')}>
       <div className="planner-v05-toolbar">
-        {!calendarOnly&&<div className="segmented">{(['today','upcoming','completed'] as const).map(m=><button key={m} className={mode===m?'selected':''} aria-pressed={mode===m} onClick={()=>setMode(m)}>{m==='today'?'Today':m==='upcoming'?'Upcoming':'Completed'} <span className="task-tab-count" aria-hidden="true">{tabCounts[m]}</span></button>)}</div>}
+        {!calendarOnly&&<div className="segmented">{(['today','upcoming','completed'] as const).map(m=><button key={m} className={mode===m?'selected':''} aria-pressed={mode===m} onClick={()=>setMode(m)}>{m==='today'?(summary.missed?'Today & catch-up':'Today'):m==='upcoming'?'Upcoming':'Completed'} <span className="task-tab-count" aria-hidden="true">{tabCounts[m]}</span></button>)}</div>}
         {!calendarOnly&&<label className="resources-search task-list-search"><Search size={15} aria-hidden="true"/><input ref={taskSearchRef} type="search" aria-label="Search tasks" placeholder="Search tasks" value={query} onChange={event=>setQuery(event.target.value)}/></label>}
         <label className="planner-v05-filter"><span>Show</span><select value={selectedCourse} onChange={e=>setSelectedCourse(e.target.value)}><option value="all">All tasks</option><option value="personal">Personal only</option>{availableCourses.map(c=><option key={c.id} value={c.id}>{c.code} · {c.title}</option>)}</select></label>
         {isCalendar&&<div className="planner-v052-calendar-summary calendar-legend" aria-label="Calendar summary and legend">

@@ -248,13 +248,17 @@ export function PdfWorkspace({ pdf, session, openingOverlay, pickerOpen, items, 
     const name=entry.kind==='exam_paper'?examName(entry):entry.title;
     const pdfId=resourcePdfId(entry);
     const Icon=pdfId?BookOpen:ExternalLink;
+    const partner=split && split.resourceId===entry.id ? split : undefined;
+    const paneLabel=panes[0]===partner ? (stacked?'top':'left') : (stacked?'bottom':'right');
     return <div className="pdf-related-row" key={entry.id}>
-      <button type="button" className="pdf-related" title={entry.title} onClick={()=>onOpenResource(entry)}>
+      <button type="button" className="pdf-related" title={entry.title} onClick={()=>partner?onSelectTab(partner.key):onOpenResource(entry)}>
         <FileText size={16} aria-hidden="true"/>
         <span className="pdf-related-copy"><strong>{name}</strong><small>{materialLabels[entry.kind]}</small></span>
         <Icon size={14} aria-hidden="true"/>
       </button>
-      {usePdfJs&&pdfId&&entry.id!==pdf.resourceId&&
+      {partner ? <button type="button" className="btn secondary small pdf-open-beside"
+        onClick={()=>onSelectTab(partner.key)}>Focus {paneLabel} pane</button> :
+        usePdfJs&&pdfId&&entry.id!==pdf.resourceId&&
         <button type="button" className="btn secondary small pdf-open-beside" aria-label={`Open ${name} beside current PDF`}
           onClick={()=>onOpenResource(entry,true)}><Columns2 size={14} aria-hidden="true"/> Open beside</button>}
     </div>;

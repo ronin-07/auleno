@@ -225,7 +225,8 @@ export default function Page() {
   const courseScrollerRef = useRef<HTMLDivElement | null>(null);
   const [courseScrollIndex, setCourseScrollIndex] = useState(0);
   const [visibleCourseCards, setVisibleCourseCards] = useState(3);
-  const [canScrollNextCourse, setCanScrollNextCourse] = useState(true);
+  const [courseOverflow, setCourseOverflow] = useState(false);
+  const [canScrollNextCourse, setCanScrollNextCourse] = useState(false);
   const [quickFocusOpen,setQuickFocusOpen] = useState(false);
   const [quickFocusMode,setQuickFocusMode] = useState<'25'|'50'|'90'|'free'>('25');
   const [quickFocusCourse,setQuickFocusCourse] = useState('');
@@ -575,7 +576,7 @@ export default function Page() {
     const card = scroller.querySelector<HTMLElement>('.home-course-tile');
     if (!card) return;
     const gap = Number.parseFloat(window.getComputedStyle(scroller).columnGap) || 0;
-    scroller.scrollBy({ left: direction * (card.getBoundingClientRect().width + gap), behavior: 'smooth' });
+    scroller.scrollBy({ left: direction * (card.getBoundingClientRect().width + gap), behavior: reducedFocusMotion ? 'instant' : 'smooth' });
   };
   const syncCourseScroll = () => {
     const scroller = courseScrollerRef.current;
@@ -583,6 +584,8 @@ export default function Page() {
     if (!scroller || !card) return;
     const gap = Number.parseFloat(window.getComputedStyle(scroller).columnGap) || 0;
     const cardStep = card.getBoundingClientRect().width + gap;
+    if (!cardStep) return;
+    setCourseOverflow(scroller.scrollWidth > scroller.clientWidth + 2);
     setCourseScrollIndex(Math.round(scroller.scrollLeft / cardStep));
     setVisibleCourseCards(Math.max(1, Math.round((scroller.clientWidth + gap) / cardStep)));
     setCanScrollNextCourse(scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 2);
@@ -604,8 +607,12 @@ export default function Page() {
     // Keep carousel labels accurate across responsive breakpoints and data changes.
     const refresh = () => syncCourseScroll();
     refresh();
-    window.addEventListener('resize', refresh);
-    return () => window.removeEventListener('resize', refresh);
+    const scroller = courseScrollerRef.current;
+    if (!scroller) return;
+    const observer = new ResizeObserver(refresh);
+    observer.observe(scroller);
+    if (scroller.firstElementChild) observer.observe(scroller.firstElementChild);
+    return () => observer.disconnect();
   }, [studyGroups.length, tab, snapshotReady]);
   const calendarDays=useMemo(()=>nextSevenDays(today,openTasks),[today,openTasks]);
   const homeAgenda=useMemo(()=>homeSelectedDate?agendaForDate(openTasks,homeSelectedDate):[],[homeSelectedDate,openTasks]);
@@ -1362,12 +1369,13 @@ export default function Page() {
   }
   if (!currentWorkspaceReady&&snapshotIssue) {
     const accountIssue=snapshotIssue.kind==='auth'||snapshotIssue.kind==='access';
-    const label=!online||snapshotIssue.kind==='connection'?'Connection interrupted':accountIssue?'Sign-in required':
+    const disconnected=!desktopBuild&&!online;
+    const label=disconnected||snapshotIssue.kind==='connection'?'Connection interrupted':accountIssue?'Sign-in required':
       snapshotIssue.kind==='service'?'Service unavailable':'Startup · Initialization';
     return <WorkspaceRecovery theme={theme} label={label}
-      title={!online?'You’re offline.':snapshotIssue.title}
-      detail={!online?'Reconnect to the internet, then retry loading your workspace.':snapshotIssue.description}
-      scene={!online||snapshotIssue.kind==='connection'?'offline':'resource-unavailable'} diagnostics={snapshotIssue.diagnostics}>
+      title={disconnected?'You’re offline.':snapshotIssue.title}
+      detail={disconnected?'Reconnect to the internet, then retry loading your workspace.':snapshotIssue.description}
+      scene={disconnected||snapshotIssue.kind==='connection'?'offline':'resource-unavailable'} diagnostics={snapshotIssue.diagnostics}>
       <button type="button" className="btn primary" onClick={()=>void load()}><RotateCcw size={16} aria-hidden="true"/> Retry loading</button>
       {online&&accountIssue&&useFirebase&&<button type="button" className="btn secondary" onClick={()=>void signOutUser()}>Sign out</button>}
     </WorkspaceRecovery>;
@@ -1505,7 +1513,7 @@ export default function Page() {
                         </div>;
                       })}
                     </div>
-                    {studyGroups.length>3&&<div className="home-course-pagination" aria-label="Browse courses"><span>{Math.min(courseScrollIndex+1,studyGroups.length)}–{Math.min(courseScrollIndex+visibleCourseCards,studyGroups.length)} of {studyGroups.length} courses</span><div><button type="button" aria-label="Previous course cards" onClick={()=>scrollCourses(-1)} disabled={courseScrollIndex===0}><ArrowLeft size={16}/></button><button type="button" aria-label="Next course cards" onClick={()=>scrollCourses(1)} disabled={!canScrollNextCourse}><ArrowRight size={16}/></button></div></div>}
+                    {courseOverflow&&<div className="home-course-pagination" aria-label="Browse courses"><span aria-live="polite">{Math.min(courseScrollIndex+1,studyGroups.length)}{visibleCourseCards>1 && `–${Math.min(courseScrollIndex+visibleCourseCards,studyGroups.length)}`} of {studyGroups.length} courses</span><div><button type="button" aria-label="Previous course cards" onClick={()=>scrollCourses(-1)} disabled={courseScrollIndex===0}><ArrowLeft size={16}/></button><button type="button" aria-label="Next course cards" onClick={()=>scrollCourses(1)} disabled={!canScrollNextCourse}><ArrowRight size={16}/></button></div></div>}
                   </>:needsStudySetup?
                     <IllustratedEmptyState compact scene="empty-courses" title="Set up your study workspace"
                       detail="Create a semester and add courses to see your study plan here."
@@ -1625,7 +1633,7 @@ export default function Page() {
               </Card>
               <Card><SectionTitle title="Recent sessions" icon={Clock3}/>
                 {data.sessions.filter(s=>s.status==='finished'&&(s.focus_seconds||0)>0).sort((a,b)=>(b.ended_at||0)-(a.ended_at||0)).slice(0,5).map(s=><div className="session-row" key={s.id}>
-                  <span><Check size={15}/></span><div className="session-main"><strong>{data.items.find(i=>i.id===s.item_id)?.title||'Focus session'}</strong><small>{data.courses.find(c=>c.id===s.course_id)?`${data.courses.find(c=>c.id===s.course_id)?.code} · ${data.courses.find(c=>c.id===s.course_id)?.title} · `:''}{new Date(s.started_at*1000).toLocaleDateString()}</small></div><b className="session-duration">{formatFocusDuration(s.focus_seconds||0)}</b>
+                  <span><Check size={15}/></span><div className="session-main"><strong>{data.items.find(i=>i.id===s.item_id)?.title||'Focus session'}</strong><small>{data.courses.find(c=>c.id===s.course_id)?`${data.courses.find(c=>c.id===s.course_id)?.code} · ${data.courses.find(c=>c.id===s.course_id)?.title} · `:''}{formatLocalDate(s.started_at*1000)}</small></div><b className="session-duration">{formatFocusDuration(s.focus_seconds||0)}</b>
                 </div>)}
                 {!data.sessions.some(s=>s.status==='finished'&&(s.focus_seconds||0)>0)&&<div className="focus-history-empty">
                   <AulenoIllustration scene="history-empty"/><h4>No focus sessions yet</h4><p className="muted">Your finished sessions will appear here.</p>
