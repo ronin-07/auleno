@@ -1,6 +1,6 @@
 """v0.4 backwards-compatible workspace update schemas."""
 from datetime import date, time
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from .models import BaseDocument
 
 

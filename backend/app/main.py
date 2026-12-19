@@ -9,7 +9,6 @@ import time
 import asyncio
 import logging
 from threading import Lock
-from datetime import date
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Query
@@ -17,7 +16,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field, ValidationError
 
-from .workspace_models import Semester
 from .models import ExamAttempt, GenerateActivities, GenerationResult, ItemUpdateResult, Course, FocusSession, FinishFocus, Item, ItemPatch, PauseFocus, PdfPageMark, ResumeFocus, ReadingPosition, Resource, StartFocus, Week
 from .security import User, current_user, firebase_app
 from .deployment import validate_deployment_environment

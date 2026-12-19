@@ -5,8 +5,8 @@ import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent a
 import type { User } from 'firebase/auth';
 import {
   ArrowLeft, ArrowRight, BookOpen, CalendarDays, Check, CheckCircle2, ChevronDown, Clock3,
-  Cloud, ExternalLink, FileText, Folder, GraduationCap, Home, Link2, ListTodo, LoaderCircle, FolderCheck, ScanSearch,
-  Pause, Play, Plus, RotateCcw, Square, Timer, X, Sparkles, Sun, Moon, Target, AlertTriangle, BarChart3, LogOut, PanelLeftClose, PanelLeftOpen, Pencil, Search, Settings
+  Cloud, FileText, Folder, GraduationCap, Home, Link2, ListTodo, LoaderCircle, FolderCheck, ScanSearch,
+  Pause, Play, RotateCcw, Square, Timer, X, Sparkles, Sun, Moon, Target, AlertTriangle, BarChart3, LogOut, PanelLeftClose, PanelLeftOpen, Pencil, Search, Settings
 } from 'lucide-react';
 import { api, ApiRequestError, pdfBlob } from '@/lib/api';
 import {
@@ -61,8 +61,8 @@ import {BulkResourceLinker} from '@/components/bulk-resource-linker';
 import { todayStudyCourses, completedHomePriorities, nextSevenDays, nextDeadlineDays, agendaForDate } from '@/lib/home-view';
 import { firebaseAuth, onAuthStateChanged, signIn, signOutUser, useFirebase } from '@/lib/auth';
 import { type DriveEntry, type DriveList, type FocusMode, type FocusSession, type Item,
-  type Resource, type Snapshot, type Tab, type DriveIndexed, type DriveSource, type DriveIndexResponse, type DriveScanResponse, duration,
-  formatDate, kindLabels, localToday } from '@/lib/types';
+  type Resource, type Snapshot, type Tab, type DriveIndexed, type DriveSource, type DriveIndexResponse, type DriveScanResponse,
+  formatDate, localToday } from '@/lib/types';
 
 type DriveStatus = { connected: boolean; configured: boolean };
 type DriveRead = 'status' | 'index' | 'folder';
@@ -587,7 +587,6 @@ export default function Page() {
     setVisibleCourseCards(Math.max(1, Math.round((scroller.clientWidth + gap) / cardStep)));
     setCanScrollNextCourse(scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 2);
   };
-  const selectedCourse = data.courses.find(c=>c.id===courseId&&!c.archived);
   const activeCourseIds = useMemo(()=>new Set(data.courses.filter(c=>!c.archived).map(c=>c.id)),[data.courses]);
   // An optimistic write updates canonical data immediately. Only the *list projection*
   // temporarily treats the animating item as open, so it doesn't vanish mid-checkmark.

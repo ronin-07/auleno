@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { User } from 'firebase/auth';
 import {
-  Archive, ArrowRight, BookOpen, CalendarDays, CheckCircle2,
+  Archive, ArrowRight, BookOpen, CalendarDays,
   ChevronDown, ChevronLeft, ChevronRight, ExternalLink, FileText, FolderOpen, GraduationCap,
   Library, ListChecks, ListFilter, LoaderCircle, NotebookPen, Pencil, Plus, RotateCcw, Timer, Trash2, Unlink, X
 } from 'lucide-react';

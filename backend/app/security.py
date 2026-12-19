@@ -5,7 +5,7 @@ import asyncio
 from dataclasses import dataclass
 from functools import lru_cache
 
-from fastapi import Depends, Header, HTTPException, Request
+from fastapi import Header, HTTPException, Request
 
 
 @dataclass(frozen=True)

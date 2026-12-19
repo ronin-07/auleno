@@ -1,5 +1,5 @@
 import { getApps, initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 
 export const useFirebase = process.env.NEXT_PUBLIC_STUDY_HUB_AUTH_MODE === 'firebase';
 const config = {
@@ -13,4 +13,3 @@ const firebaseAuth = app ? getAuth(app) : null;
 export { firebaseAuth, onAuthStateChanged };
 export async function signIn() { if (!firebaseAuth) return; await signInWithPopup(firebaseAuth, new GoogleAuthProvider()); }
 export async function signOutUser() { if (firebaseAuth) await signOut(firebaseAuth); }
-export async function idToken(user: User | null) { return user ? user.getIdToken() : null; }

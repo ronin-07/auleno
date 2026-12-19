@@ -14,7 +14,7 @@ from urllib.parse import urlencode
 
 import httpx
 from cryptography.fernet import Fernet
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.responses import RedirectResponse, Response, StreamingResponse
 
 from .security import User, current_user

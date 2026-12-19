@@ -139,7 +139,7 @@ export function DesktopLibrary({ sources, courses, resources, destination, busy,
         }}/></div>)}
       {source === 'local' && <form id="desktop-upload-panel" onSubmit={event => { event.preventDefault(); void add(); }}>
         <fieldset className="desktop-storage-options" aria-label="How to store the PDFs" disabled={blocked}>
-          {fileModes.map(({ id, title, detail, icon: Icon }) =>
+          {fileModes.map(({ id, title, icon: Icon }) =>
             <label key={id} className={`btn small desktop-storage-option ${mode === id ? 'primary' : 'secondary'}`}>
               <input type="radio" name="desktop-pdf-mode" checked={mode === id} onChange={() => setMode(id)}/>
               <Icon size={15} aria-hidden="true"/> {title}
