@@ -86,7 +86,7 @@ export function ResourceLibrary({ courses, resources, personalId, selection, onF
           actionLabel={query ? 'Clear filters' : 'Show all PDFs'} onAction={clearFilters}/>
       : <IllustratedEmptyState centered scene="empty-library" title="No PDFs added yet"
           detail={personalId ? 'Link a file in place or import a copy into your workspace.' : 'PDFs you link from Google Drive appear here.'}
-          actionLabel={personalId ? 'Upload file' : 'Find PDFs to link'} onAction={adding ? undefined : onAdd} disabled={busy}/>)}
+          actionLabel={personalId ? 'Add PDFs' : 'Find PDFs to link'} onAction={adding ? undefined : onAdd} disabled={busy}/>)}
     {shownFiles.length>0&&<div className="resource-library-results" data-view={view}>{shownFiles.map(resource => {
       const course = courses.find(entry => entry.id === resource.course_id);
       const location = resource.course_id === personalId ? 'My PDFs' : [

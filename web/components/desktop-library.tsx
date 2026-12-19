@@ -112,18 +112,20 @@ export function DesktopLibrary({ sources, courses, resources, destination, busy,
   };
 
   return <ResourcesView dropping={dragging && dropAvailable} action={
-    <button type="button" className="btn secondary" aria-expanded={open} aria-controls={open ? 'desktop-import' : undefined}
+    <button type="button" className="btn primary desktop-add-pdfs" aria-expanded={open} aria-controls={open ? 'desktop-import' : undefined}
         disabled={blocked} onClick={() => setOpen(current => !current)}>
-        <Plus size={16} aria-hidden="true"/> Add PDFs
+        <Plus size={20} aria-hidden="true"/> Add PDFs
     </button>
   }>
     {!open && <p className="resource-drop-hint"><FileDown size={16} aria-hidden="true"/> Drop PDFs here to add them</p>}
     {!open && available > 0 && !destination?.examPaperId && <button className="btn small secondary" type="button" disabled={blocked}
       onClick={() => { setOpen(true); setSource('watch'); }}>Review {available} new {available === 1 ? 'PDF' : 'PDFs'}</button>}
-    {open && <Card className="resource-upload-panel">
+    {open && <Card className="resource-upload-panel desktop-import-card">
       <div id="desktop-import">
-      <SectionTitle title="Add PDFs"/>
-      {sources && !destination?.examPaperId && <div className="desktop-file-selection" role="group" aria-label="PDF source">
+      <div className="import-heading"><SectionTitle title="Add PDFs"/>
+        <button type="button" className="btn secondary small" disabled={blocked} onClick={()=>setOpen(false)}>Close</button>
+      </div>
+      {sources && !destination?.examPaperId && <div className="desktop-file-selection import-tabs" role="group" aria-label="PDF source">
         {(['local','watch','drive'] as const).map(id => <button key={id} type="button" disabled={blocked}
           className={'btn small '+(source === id ? 'primary' : 'secondary')} aria-pressed={source === id}
           onClick={() => { setSource(id); if(id==='drive')void sources.sync(); setError(''); setStatus(''); }}>
@@ -138,16 +140,11 @@ export function DesktopLibrary({ sources, courses, resources, destination, busy,
           if (!await onUpdated()) setError('Refresh Resources to see your PDFs.');
         }}/></div>)}
       {source === 'local' && <form id="desktop-upload-panel" onSubmit={event => { event.preventDefault(); void add(); }}>
-        <fieldset className="desktop-storage-options" aria-label="How to store the PDFs" disabled={blocked}>
-          {fileModes.map(({ id, title, icon: Icon }) =>
-            <label key={id} className={`btn small desktop-storage-option ${mode === id ? 'primary' : 'secondary'}`}>
-              <input type="radio" name="desktop-pdf-mode" checked={mode === id} onChange={() => setMode(id)}/>
-              <Icon size={15} aria-hidden="true"/> {title}
-            </label>)}
-        </fieldset>
-        <p className="desktop-storage-detail muted">{fileModes.find(option => option.id === mode)?.detail}</p>
-        <div className="desktop-file-selection">
-          <button type="button" className="btn secondary small" disabled={blocked}
+        <div className="import-surface">
+          <strong>Drop PDFs here</strong>
+          <p className="muted">Choose files from this computer or drag them into Resources.</p>
+          <div className="desktop-file-selection">
+          <button type="button" className="btn primary" disabled={blocked}
             onClick={() => void select(() => selectDesktopPdfs(Boolean(examPaperId)))}>
             {pending === 'selecting' && <LoaderCircle size={15} className="spin" aria-hidden="true"/>}
             {examPaperId ? 'Select file' : 'Select files'}
@@ -160,7 +157,19 @@ export function DesktopLibrary({ sources, courses, resources, destination, busy,
                 <X size={15} aria-hidden="true"/>
               </button>
             </li>)}
-          </ul> : <span className="resource-drop-hint">or drop PDFs here</span>}
+          </ul> : null}
+        </div>
+        </div>
+        {selectedFiles.length>0&&<>
+        <div className="import-surface">
+        <fieldset className="desktop-storage-options" aria-label="How to store the PDFs" disabled={blocked}>
+          {fileModes.map(({ id, title, icon: Icon }) =>
+            <label key={id} className={`btn small desktop-storage-option ${mode === id ? 'primary' : 'secondary'}`}>
+              <input type="radio" name="desktop-pdf-mode" checked={mode === id} onChange={() => setMode(id)}/>
+              <Icon size={15} aria-hidden="true"/> {title}
+            </label>)}
+        </fieldset>
+        <p className="desktop-storage-detail muted">{fileModes.find(option => option.id === mode)?.detail}</p>
         </div>
         <fieldset className="desktop-destination form-grid" aria-label="PDF destination" disabled={blocked || !selectedFiles.length}>
           <ResourceAssignmentFields courses={activeCourses} allowPersonal courseId={courseId} week={week} kind={kind}
@@ -174,6 +183,7 @@ export function DesktopLibrary({ sources, courses, resources, destination, busy,
           </button>
         </div>
         {examPaperId && selectedFiles.length > 1 && <p className="muted">Choose one solution PDF for this exam paper.</p>}
+      </>}
       </form>}
       </div>
     </Card>}

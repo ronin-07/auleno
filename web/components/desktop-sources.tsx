@@ -179,17 +179,20 @@ export function SourceImport({ sources, drive, courses, initial, busy, onUploadi
   };
   return <form id={drive ? 'desktop-drive-panel' : 'desktop-watch-panel'} onSubmit={event => { event.preventDefault(); void submit(); }}>
     {drive ? sources.drive ? <>
+      <div className="import-surface">
+      <strong>{sources.connected?'Google Drive connected':'Link PDFs from Google Drive'}</strong>
       <div className="desktop-file-selection drive-summary">
         <span role="status">{sources.syncing?'Checking Drive…':sources.status}</span>
-        <button type="button" className="btn small secondary" disabled={blocked||sources.syncing} onClick={()=>void sync()}><RefreshCw size={15}/> Sync now</button>
+        {sources.connected&&<button type="button" className="btn small secondary" disabled={blocked||sources.syncing} onClick={()=>void sync()}><RefreshCw size={15}/> Sync now</button>}
         {sources.reconnect&&<button type="button" className="btn small primary" disabled={blocked||sources.syncing}
           onClick={()=>void account('reconnect')}>Reconnect Google Drive</button>}
         {sources.connected&&<button type="button" className="btn small secondary" disabled={blocked||sources.syncing}
           onClick={()=>void account('disconnect')}>Disconnect</button>}
       </div>
-      <button type="button" className="btn secondary" disabled={blocked} onClick={()=>void account('pick')}>
+      <button type="button" className="btn primary" disabled={blocked} onClick={()=>void account('pick')}>
         <Cloud size={16}/> {sources.connected||sources.reconnect?'Choose PDFs in Google Drive':'Connect and choose PDFs'}
       </button>
+      </div>
       {!!sources.linked.length&&<details><summary>Manage offline copies</summary>
         {sources.linked.map(file=><div key={file.id} className="desktop-file-selection">
           <span style={{overflowWrap:'anywhere'}}>{file.name}</span>
@@ -204,12 +207,15 @@ export function SourceImport({ sources, drive, courses, initial, busy, onUploadi
       {suggestion&&<button className="btn secondary small" disabled={blocked} type="button"
         onClick={()=>{setCourse(suggestion.course.id);setWeek(suggestion.week);}}>
         Use suggestion · {suggestion.course.code}{suggestion.week?' · Week '+suggestion.week:''}</button>}
-      <p><label><input type="checkbox" checked={mode==='copy'} disabled={blocked}
-        onChange={e=>setMode(e.target.checked?'copy':'link')}/> Make available offline</label></p>
-      <small>{mode==='copy'?'Keep '+(chosen.reduce((n,f)=>n+f.size,0)/1048576).toFixed(1)+' MB updated on this device.':'Internet required to open cloud links.'}</small>
+      {chosen.length>0&&<div className="import-surface">
+      <label><input type="checkbox" checked={mode==='copy'} disabled={blocked}
+        onChange={e=>setMode(e.target.checked?'copy':'link')}/> Make available offline</label>
+      <small>{mode==='copy'?'Keep '+(chosen.reduce((n,f)=>n+f.size,0)/1048576).toFixed(1)+' MB updated on this device.':'Internet required to open cloud links.'}</small></div>}
     </> : <p>Google Drive is unavailable in this build. You can still add local PDFs or watch a synced folder.</p> : <>
+      <div className="import-surface">
+      <strong>Watch a folder</strong>
       <div className="desktop-file-selection">
-        <button type="button" className="btn small secondary" disabled={blocked}
+        <button type="button" className="btn primary" disabled={blocked}
           onClick={() => void sources.refresh('watch')}><FolderPlus size={16}/> Watch folder</button>
         {folder && <>
           <select aria-label="Watched folder" value={folder.id} disabled={blocked} onChange={event => choose(event.target.value)}>
@@ -220,7 +226,7 @@ export function SourceImport({ sources, drive, courses, initial, busy, onUploadi
             onClick={() => { choose(''); void sources.refresh('forget', folder.id); }}>Stop watching</button>
         </>}
       </div>
-      <p className="muted">Checks subfolders while Auleno is visible. Only selected files are added. Stopping keeps your PDFs.</p>
+      <p className="muted">Checks subfolders while Auleno is visible. Only selected files are added. Stopping keeps your PDFs.</p></div>
       {sources.scanning && <p role="status">Checking folders…</p>}
       {folder?.warning && <p role="status">{folder.warning}</p>}
       {folder && (folder.files.length ? <>
@@ -244,13 +250,13 @@ export function SourceImport({ sources, drive, courses, initial, busy, onUploadi
     </>}
     {!drive && sources.error && <p role="alert">{sources.error} <button type="button" className="btn small secondary"
       disabled={blocked} onClick={() => void sources.refresh()}>Retry</button></p>}
-    {(drive ? sources.drive : selected.length > 0) && <>
+    {pending && <ImportControls/>}
+    {(drive ? sources.drive && chosen.length>0 : selected.length > 0) && <>
       <fieldset className="desktop-destination form-grid" aria-label="PDF destination" disabled={blocked}>
         <ResourceAssignmentFields courses={courses} allowPersonal courseId={courseId} week={week} kind={kind}
           onCourse={id => { setCourse(id); setWeek(0); }} onWeek={setWeek} onKind={setKind}/>
       </fieldset>
       <div className="desktop-upload-footer">
-        {pending && <ImportControls/>}
         <button className="btn primary" type="submit" disabled={blocked||(drive&&!chosen.length)}>
           {pending ? <LoaderCircle className="spin" size={16}/> : drive && <Cloud size={16}/>}
           {pending ? (drive ? 'Waiting for Google or downloading…' : 'Adding…') : drive ? 'Link '+chosen.length+(chosen.length===1?' PDF':' PDFs') : `Add ${selected.length} ${selected.length === 1 ? 'PDF' : 'PDFs'}`}
