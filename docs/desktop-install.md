@@ -69,15 +69,15 @@ workspace request. The provisional target is **50 MB per installer**.
 
 ## Watched folders
 
-In a personal workspace, open **Resources → Add PDFs → Watched folders**. Choose a folder with the native picker. Auleno checks it and its subfolders every 30 seconds while open. Use **Refresh** for an immediate check. Review the list, select up to 30 PDFs, choose storage and destination, then add them. Stopping a watch leaves existing resources and originals in place.
+In either test workspace, open **Resources → Add PDFs → Watched folders**. Choose a folder with the native picker. Auleno checks it and its subfolders every 30 seconds while open. Use **Refresh** for an immediate check. Review the list, select up to 30 PDFs, choose storage and destination, then add them. Stopping a watch leaves existing resources and originals in place.
 
 Linked PDFs reflect changes at the same path when reopened. Imported copies are independent. If the original moves, use **Locate file** on its existing link. A watched folder only suggests paths that are new to the library. It does not silently replace files, update copies or remove annotations. Locally synced cloud files must be readable by the operating system.
 
-Each personal workspace can watch eight folders. A scan examines up to 10,000 entries per root and returns up to 500 new PDFs. Choose smaller subfolders for larger libraries. Hidden dot entries, symbolic links, junctions and managed copies are skipped.
+Each workspace can watch eight folders. A scan examines up to 10,000 entries per root and returns up to 500 new PDFs. Choose smaller subfolders for larger libraries. Hidden dot entries, symbolic links, junctions and managed copies are skipped.
 
 ## Direct Google Drive imports
 
-Open **Resources → Add PDFs → Google Drive** in your personal workspace. Select up to 30 PDFs in your system browser, review the destination and link them. Suggestions use course codes, titles and explicit week labels on this device. Choose **Make available offline** to keep updated copies (100 MiB per file, 250 MiB per import). Otherwise opening requires internet and uses temporary storage. Earlier standalone imports remain local.
+Open **Resources → Add PDFs → Google Drive** in either test workspace. Sample and Personal keep separate Drive credentials, watched folders, links and offline copies. Use synthetic documents for testing. Select up to 30 PDFs in your system browser, review the destination and link them. Suggestions use course codes, titles and explicit week labels on this device. Choose **Make available offline** to keep updated copies (100 MiB per file, 250 MiB per import). Otherwise opening requires internet and uses temporary storage. Earlier standalone imports remain local.
 
 Auleno checks linked files on startup, every 15 minutes while running, on network reconnection and on opening the Drive tab or a linked PDF. **Sync now** checks all linked PDFs. An open reader keeps its current version until reopened. Verify page-based notes after document layout changes. **Manage offline copies** changes storage for an existing link. When access expires, choose **Reconnect Google Drive** and authorize the original account. Existing links remain in place without reopening the file picker. Disconnect clears the local Google credential and keeps offline PDFs. Remove the app from your Google account to revoke provider access.
 
