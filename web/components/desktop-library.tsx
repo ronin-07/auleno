@@ -120,9 +120,9 @@ export function DesktopLibrary({ sources, courses, resources, destination, busy,
     {!open && <p className="resource-drop-hint"><FileDown size={16} aria-hidden="true"/> Drop PDFs here to add them</p>}
     {!open && available > 0 && !destination?.examPaperId && <button className="btn small secondary" type="button" disabled={blocked}
       onClick={() => { setOpen(true); setSource('watch'); }}>Review {available} new {available === 1 ? 'PDF' : 'PDFs'}</button>}
-    {open && <Card className="resource-upload-panel desktop-import-card">
+    {open && <Card className="resource-upload-panel desktop-import-card auleno-feature">
       <div id="desktop-import">
-      <div className="import-heading"><SectionTitle title="Add PDFs"/>
+      <div className="import-heading"><SectionTitle title="Add PDFs" icon={FileText}/>
         <button type="button" className="btn secondary small" disabled={blocked} onClick={()=>setOpen(false)}>Close</button>
       </div>
       {sources && !destination?.examPaperId && <div className="desktop-file-selection import-tabs" role="group" aria-label="PDF source">
@@ -141,7 +141,7 @@ export function DesktopLibrary({ sources, courses, resources, destination, busy,
         }}/></div>)}
       {source === 'local' && <form id="desktop-upload-panel" onSubmit={event => { event.preventDefault(); void add(); }}>
         <div className="import-surface">
-          <strong>Drop PDFs here</strong>
+          <SectionTitle title="Drop PDFs here" icon={FileDown}/>
           <p className="muted">Choose files from this computer or drag them into Resources.</p>
           <div className="desktop-file-selection">
           <button type="button" className="btn primary" disabled={blocked}
@@ -162,6 +162,7 @@ export function DesktopLibrary({ sources, courses, resources, destination, busy,
         </div>
         {selectedFiles.length>0&&<>
         <div className="import-surface">
+        <SectionTitle title="PDF storage" icon={HardDrive}/>
         <fieldset className="desktop-storage-options" aria-label="How to store the PDFs" disabled={blocked}>
           {fileModes.map(({ id, title, icon: Icon }) =>
             <label key={id} className={`btn small desktop-storage-option ${mode === id ? 'primary' : 'secondary'}`}>

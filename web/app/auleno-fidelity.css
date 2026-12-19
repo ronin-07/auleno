@@ -931,3 +931,17 @@
   .resources-view :is(.resources-index-row,.drive-row,.resource-library-file) {flex-wrap:wrap}
   .resources-view .resources-row-actions {width:100%; padding-bottom:6px}
 }
+.app-shell :is(.import-surface,.reader-focus,.import-heading) .section-title {margin:0 0 8px}
+.app-shell .reader-focus .section-title {margin:0}
+.app-shell .reader-focus .section-title h3 {font-size:.86rem}
+.app-shell .card.resource-library-card.auleno-feature {overflow:visible}
+.app-shell :is(.desktop-settings-panel,.resource-library-card,.reader-focus).auleno-feature::before {
+  top:auto; height:min(100%,172px); border-radius:inherit;
+  mask-size:100% 100%,contain;
+}
+/* Keep the arches in the clear space above the source tabs. */
+.app-shell .desktop-import-card.auleno-feature::before {
+  bottom:auto; right:12%; height:68px; width:34%;
+  mask-image:linear-gradient(to bottom,#000 55%,transparent),url('/brand/architectural-arches.svg');
+  mask-size:100% 100%,contain;
+}

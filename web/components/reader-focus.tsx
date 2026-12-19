@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Pause, Play, Timer } from 'lucide-react';
 import type { Course, FocusSession, Item } from '@/lib/types';
 import type { FocusClockAnchor } from '@/lib/focus-timing';
+import { SectionTitle } from './common';
 import { ReaderClock } from './focus-elapsed';
 
 type Mode = '25' | '50' | '90' | 'free';
@@ -30,9 +31,9 @@ export function ReaderFocus({ controls, course, suggested, items }: {
   if(suggested&&!choices.some(item=>item.id===suggested.id))choices.unshift(suggested);
   const disabled=busy||course?.archived;
   const notice=message&&<small role="status">{message}</small>;
-  if(session)return <div className="reader-focus">
+  if(session)return <div className="reader-focus auleno-feature">
     <div className="reader-focus-row">
-      <b role="status">{paused?'Paused':'● Focusing'}</b>
+      <div role="status"><SectionTitle title={paused?'Paused':'Focusing'} icon={Timer}/></div>
       <small>{session.mode==='free'?'Stopwatch':session.mode+' min target'}</small>
     </div>
     <ReaderClock session={session} anchor={controls.anchor}/>
@@ -54,7 +55,7 @@ export function ReaderFocus({ controls, course, suggested, items }: {
     {suggested&&<small>Next activity · {suggested.title}</small>}
   </>;
   const item=choices.find(i=>i.id===draft.item);
-  return <form className="reader-focus" onKeyDown={event=>{
+  return <form className="reader-focus auleno-feature" onKeyDown={event=>{
     if(event.key==='Escape'){event.preventDefault();event.stopPropagation();setDraft(null);}
   }} onSubmit={event=>{
     event.preventDefault();
@@ -62,7 +63,7 @@ export function ReaderFocus({ controls, course, suggested, items }: {
     setDraft(null);
     controls.start(draft.item,draft.mode);
   }}>
-    <b>Start Focus?</b>
+    <SectionTitle title="Start Focus?" icon={Timer}/>
     <label>{course?.code||'Personal'}{item?.week_number?' · Week '+item.week_number:''}
       <select aria-label="Activity" autoFocus value={draft.item} onChange={e=>setDraft({...draft,item:e.target.value})}>
         <option value="">{course?'Course only':'General focus'}</option>

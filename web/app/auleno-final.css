@@ -62,6 +62,7 @@
 .app-shell .dialog {border-radius:var(--au-panel-radius)}
 .app-shell .dialog::backdrop {background:#131a16a5; backdrop-filter:none}
 
+.app-shell .card.auleno-feature:is(.desktop-import-card,.desktop-settings-panel,.resource-library-card),
 .auleno-feature {
   position:relative; isolation:isolate; overflow:hidden;
   background:linear-gradient(112deg,var(--au-feature-start),var(--au-feature-middle) 56%,var(--au-feature-end));

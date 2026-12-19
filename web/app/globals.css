@@ -2230,7 +2230,7 @@ html[data-study-hub-theme="light"]{color-scheme:light}
 }
 
 /* The PDF reader shares the workspace Focus session. */
-.pdf-study-header .reader-focus{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:13px;border:1px solid var(--line);border-radius:12px;background:var(--soft);font-size:.8rem;overflow-wrap:anywhere}
+.pdf-study-header .reader-focus{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:13px;font-size:.8rem;overflow-wrap:anywhere}
 .reader-focus-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .reader-focus-row .btn{flex:1;padding-inline:8px}
 .reader-focus small{display:block;color:var(--muted);font-size:.74rem}
@@ -2251,12 +2251,12 @@ html[data-study-hub-theme="light"]{color-scheme:light}
 #desktop-import .import-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
 #desktop-import .import-tabs{margin-bottom:16px}
 #desktop-import .import-tabs button{flex:1 1 auto;min-height:42px}
-#desktop-import .import-surface{padding:18px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--teal) 12%,var(--soft));overflow-wrap:anywhere}
+#desktop-import .import-surface{padding:18px;border:1px solid var(--line);border-radius:var(--au-radius);background:var(--soft);overflow-wrap:anywhere}
 #desktop-import .import-surface p{margin:6px 0 12px}
 #desktop-import .import-surface small{display:block;color:var(--muted);margin:5px 0 0 28px}
 #desktop-import .import-surface label{cursor:pointer;font-weight:600}
 #desktop-import .desktop-storage-options{margin-top:0}
-#desktop-import #desktop-upload-panel>.import-surface:first-child{border:2px dashed color-mix(in srgb,var(--teal) 55%,var(--line));margin-bottom:14px}
+#desktop-import #desktop-upload-panel>.import-surface:first-child{margin-bottom:14px}
 #desktop-watch-panel .import-surface .desktop-file-selection{margin-top:12px}
 #desktop-import input[type=checkbox]{appearance:none;display:inline-grid;place-content:center;vertical-align:middle;flex:none;width:20px;height:20px;padding:0;margin:0 6px 0 0;border-radius:6px;border:1.5px solid var(--teal);background:var(--soft);cursor:pointer}
 #desktop-import input[type=checkbox]:checked{background:var(--teal)}

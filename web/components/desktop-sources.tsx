@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { suggestDestination } from '@/lib/drive-suggestion';
-import { Cloud, FolderPlus, LoaderCircle, RefreshCw } from 'lucide-react';
+import { SectionTitle } from './common';
+import { Cloud, HardDrive, FolderPlus, LoaderCircle, RefreshCw } from 'lucide-react';
 import { desktopSource, type DesktopSourceState, type DesktopDestination, type DesktopPdfMode } from '@/lib/desktop';
 import { ResourceAssignmentFields } from '@/components/resources-view';
 import { isExamResource } from '@/lib/resource-links';
@@ -180,7 +181,7 @@ export function SourceImport({ sources, drive, courses, initial, busy, onUploadi
   return <form id={drive ? 'desktop-drive-panel' : 'desktop-watch-panel'} onSubmit={event => { event.preventDefault(); void submit(); }}>
     {drive ? sources.drive ? <>
       <div className="import-surface">
-      <strong>{sources.connected?'Google Drive connected':'Link PDFs from Google Drive'}</strong>
+      <SectionTitle title={sources.connected?'Google Drive connected':'Link PDFs from Google Drive'} icon={Cloud}/>
       <div className="desktop-file-selection drive-summary">
         <span role="status">{sources.syncing?'Checking Drive…':sources.status}</span>
         {sources.connected&&<button type="button" className="btn small secondary" disabled={blocked||sources.syncing} onClick={()=>void sync()}><RefreshCw size={15}/> Sync now</button>}
@@ -208,12 +209,13 @@ export function SourceImport({ sources, drive, courses, initial, busy, onUploadi
         onClick={()=>{setCourse(suggestion.course.id);setWeek(suggestion.week);}}>
         Use suggestion · {suggestion.course.code}{suggestion.week?' · Week '+suggestion.week:''}</button>}
       {chosen.length>0&&<div className="import-surface">
+      <SectionTitle title="Offline storage" icon={HardDrive}/>
       <label><input type="checkbox" checked={mode==='copy'} disabled={blocked}
         onChange={e=>setMode(e.target.checked?'copy':'link')}/> Make available offline</label>
       <small>{mode==='copy'?'Keep '+(chosen.reduce((n,f)=>n+f.size,0)/1048576).toFixed(1)+' MB updated on this device.':'Internet required to open cloud links.'}</small></div>}
     </> : <p>Google Drive is unavailable in this build. You can still add local PDFs or watch a synced folder.</p> : <>
       <div className="import-surface">
-      <strong>Watch a folder</strong>
+      <SectionTitle title="Watch a folder" icon={FolderPlus}/>
       <div className="desktop-file-selection">
         <button type="button" className="btn primary" disabled={blocked}
           onClick={() => void sources.refresh('watch')}><FolderPlus size={16}/> Watch folder</button>

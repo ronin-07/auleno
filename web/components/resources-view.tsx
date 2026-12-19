@@ -47,7 +47,7 @@ export function ResourceLibrary({ courses, resources, personalId, selection, onF
     searchInput.current?.focus();
   };
 
-  return <Card className={total === 0 ? 'resource-library-card is-empty-library' : 'resource-library-card'}>
+  return <Card className={'resource-library-card'+(total===0?' is-empty-library':'')+(personalId?' auleno-feature':'')}>
     <div className="resource-library-list-heading">
       <SectionTitle title="Added PDFs" icon={FileText}
         aside={<Badge>{shownFiles.length === total ? total : `${shownFiles.length} of ${total}`} {total === 1 ? 'file' : 'files'}</Badge>}/>
