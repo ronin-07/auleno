@@ -9,7 +9,11 @@ import { activityReference } from '@/lib/activity-display';
 import { PdfReader } from './pdf-reader';
 import { type PdfMarkChange, type PdfSession, type StudyPdf } from '@/lib/pdf-study';
 
+import { ReaderClock } from './focus-elapsed';
+import { ReaderFocus, type ReaderFocusControls } from './reader-focus';
+
 type Props = {
+  focus?: ReaderFocusControls;
   pdf: StudyPdf; session: PdfSession; openingOverlay: ReactNode; pickerOpen: boolean;
   items: Item[]; course?: Course; resource?: Resource; resources: Resource[];
   pendingItems: ReadonlySet<string>; completingIds: ReadonlySet<string>;
@@ -45,7 +49,7 @@ function prefersPdfJs() {
  */
 export function PdfWorkspace({ pdf, session, openingOverlay, pickerOpen, items, course, resource, resources, pendingItems, completingIds,
   onClose, onPage, onZoom, onCloseTab, onSelectTab, onSplit, onResizeSplit, onMinimize, onOpenPicker, onExpand,
-  onMark, onLoadMarks, onOpenResource, onBrowseCourse, onToggleItem, onFocus }: Props) {
+  onMark, onLoadMarks, onOpenResource, onBrowseCourse, onToggleItem, onFocus, focus }: Props) {
   const [draft,setDraft] = useState(String(pdf.page));
   const [studyOpen,setStudyOpen] = useState(!!course);
   const [readingMode,setReadingMode] = useState(false);
@@ -150,7 +154,7 @@ export function PdfWorkspace({ pdf, session, openingOverlay, pickerOpen, items, 
   },[]);
   useEffect(()=>{
     const handler=(event:KeyboardEvent)=>{
-      if(pickerOpen||event.defaultPrevented)return;
+      if(pickerOpen||event.defaultPrevented||document.querySelector('dialog[open]'))return;
       if(minimized&&(!(event.target instanceof Node)||!dialogRef.current?.contains(event.target)))return;
       if(event.key==='Escape'){
         if(opening)return;
@@ -313,7 +317,7 @@ export function PdfWorkspace({ pdf, session, openingOverlay, pickerOpen, items, 
             {!minimized&&!usePdfJs&&<button type="button" className="btn secondary small pdf-viewer-choice" onClick={changeViewer}>
               {pdfJsFailed ? 'Retry PDF.js' : 'Try PDF.js'}
             </button>}
-            {!minimized&&<button type="button" className="btn secondary small pdf-toggle-study" title={studyOpen?'Hide Study Mode':'Show Study Mode'} aria-label={studyOpen?'Hide Study Mode sidebar':'Show Study Mode sidebar'} aria-expanded={studyOpen} onClick={()=>setStudyOpen(value=>!value)}>{studyOpen?<PanelRightClose size={17}/>:<PanelRightOpen size={17}/>}<span>Study panel</span></button>}
+            {!minimized&&<button type="button" className="btn secondary small pdf-toggle-study" title={studyOpen?'Hide Study Mode':'Show Study Mode'} aria-label={studyOpen?'Hide Study Mode sidebar':'Show Study Mode sidebar'} aria-expanded={studyOpen} onClick={()=>setStudyOpen(value=>!value)}>{studyOpen?<PanelRightClose size={17}/>:<PanelRightOpen size={17}/>}{!studyOpen&&focus?.session?<ReaderClock compact session={focus.session} anchor={focus.anchor}/>:<span>Study panel</span>}</button>}
             {!desktop&&!minimized&&usePdfJs&&<details className="pdfjs-options" ref={optionsRef}>
               <summary className="btn secondary small" aria-label="Reader options" title="Reader options"><Ellipsis size={17} aria-hidden="true"/></summary>
               <div className="pdfjs-options-popover"><button type="button" className="btn secondary small" onClick={changeViewer}><ExternalLink size={15} aria-hidden="true"/> Use browser viewer</button></div>
@@ -393,8 +397,9 @@ export function PdfWorkspace({ pdf, session, openingOverlay, pickerOpen, items, 
           <h3>Study panel</h3>
           {usePdfJs ? <p>{pdf.resourceId ? 'Reading position saves automatically.' : 'Reading position saves in this browser.'}</p>
             : pdf.resourceId&&<p>Enter a PDF page number in Saved page to return to it later.</p>}
+          {focus?<ReaderFocus key={pdf.key} controls={focus} course={course} suggested={focusItem} items={sameWeekItems}/>:<>
           <button type="button" className="btn primary full" disabled={course?.archived} onClick={()=>onFocus(focusItem)}><Timer size={16} aria-hidden="true"/> Start Focus</button>
-          {focusItem&&<small>Next activity · {focusItem.title}</small>}
+          {focusItem&&<small>Next activity · {focusItem.title}</small>}</>}
         </div>
         {assignments.length>0&&<section className="pdf-side-block pdf-study-references" aria-label="References for this PDF">
           <h3>This PDF · Week {pdf.weekNumber}</h3>

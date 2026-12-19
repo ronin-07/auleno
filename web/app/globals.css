@@ -2228,3 +2228,15 @@ html[data-study-hub-theme="light"]{color-scheme:light}
   .illustrated-empty{gap:10px}
   .illustrated-empty .auleno-illustration,.home-course-panel > .illustrated-empty .auleno-illustration{width:56px}
 }
+
+/* The PDF reader shares the workspace Focus session. */
+.pdf-study-header .reader-focus{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:13px;border:1px solid var(--line);border-radius:12px;background:var(--soft);font-size:.8rem;overflow-wrap:anywhere}
+.reader-focus-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.reader-focus-row .btn{flex:1;padding-inline:8px}
+.reader-focus small{display:block;color:var(--muted);font-size:.74rem}
+.reader-focus select{display:block;width:100%;margin-top:5px;padding:9px;border-radius:8px;border:1px solid var(--line);background:var(--paper);color:var(--text);font:inherit}
+.reader-clock{font-variant-numeric:tabular-nums;white-space:nowrap}
+.reader-focus .reader-clock{font-size:clamp(1.9rem,3vw,2.6rem);font-weight:550;letter-spacing:-.04em;line-height:1.15}
+.reader-focus progress{width:100%;height:5px;accent-color:var(--teal);border:0}
+.reader-focus progress::-webkit-progress-bar{background:var(--line);border-radius:5px}
+.reader-focus progress::-webkit-progress-value{background:var(--teal);border-radius:5px}

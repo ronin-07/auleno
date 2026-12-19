@@ -62,6 +62,20 @@ export const FocusElapsed = memo(function FocusElapsed({session, anchor}: {
   return <>{duration(focusClockDisplaySeconds(clock, session.mode, wallMs, monoMs))}</>;
 });
 
+export function ReaderClock({session, anchor, compact=false}: {
+  session: FocusSession; anchor: FocusClockAnchor | null; compact?: boolean;
+}) {
+  const {clock,wallMs,monoMs}=useClockSample(session,anchor);
+  const time=formatFocusDialTime(focusClockDisplaySeconds(clock,session.mode,wallMs,monoMs));
+  const progress=focusClockProgress(clock,session.mode,wallMs,monoMs);
+  if(compact)return <b className="reader-clock">{session.status==='paused'?'Ⅱ ':''}{time}</b>;
+  return <>
+    <strong className="reader-clock" role="timer">{time}</strong>
+    {session.mode!=='free'&&<progress aria-label="Focus target" value={progress} max={1}/>}
+    {progress>=1&&<small role="status">Target reached · Finish when ready</small>}
+  </>;
+}
+
 export function FocusFace({ time, label, detail, progress = 0, running = false, motion = false, description }: {
   time: string; label: string; detail: string; progress?: number; running?: boolean; motion?: boolean; description?: string;
 }) {

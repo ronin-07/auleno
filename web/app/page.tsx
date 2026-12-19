@@ -246,6 +246,8 @@ export default function Page() {
   const [finishReview,setFinishReview] = useState(false);
   const [finishSeconds,setFinishSeconds] = useState('0');
   const [reviewLimit,setReviewLimit] = useState(0);
+  const [readerFocusMessage,setReaderFocusMessage]=useState('');
+  useEffect(()=>{setReaderFocusMessage('');},[pdf?.key]);
   const [focusReviewIssue,setFocusReviewIssue] = useState('');
   const [weeklyGoal,setWeeklyGoal] = useState(20);
   const [editingFocusGoal,setEditingFocusGoal] = useState(false);
@@ -801,6 +803,7 @@ export default function Page() {
     if(focusBusyRef.current)return false;
     focusBusyRef.current=true;focusRevisionRef.current++;
     setFocusBusy(true);setFocusPreview(preview);setError('');
+    setReaderFocusMessage('');
     const uid=user?.uid||'local';
     const sameUser=()=>!useFirebase||firebaseAuth?.currentUser?.uid===uid;
     try {
@@ -821,6 +824,7 @@ export default function Page() {
     }catch(e){
       if(sameUser()){
         const detail=`${e instanceof Error?e.message:'Please retry.'} Refresh if another tab changed the session.`;
+        if(desktopBuild&&pdf&&pdfSessionRef.current.active===pdf.key)setReaderFocusMessage(detail);
         notify({kind:'error',interruptsFocus,title:'Focus action failed',detail});
         onFailure?.(detail);
       }
@@ -945,6 +949,7 @@ export default function Page() {
       setFocusPreview(null);
       setFocusClock(null);
       setFinishReview(false);
+      if(desktopBuild&&pdf&&pdfSessionRef.current.active===pdf.key)setReaderFocusMessage('Empty session discarded.');
       notify({kind:'info',title:'Empty session discarded',detail:'No study time was recorded.'});
     }catch(e){
       if(sameUser()){
@@ -966,7 +971,9 @@ export default function Page() {
     setFocusReviewIssue('');
     if(confirmed===0){void discardEmptyFocus(active.id);return;}
     void focusRequest(null,`/api/sessions/${active.id}/finish`,{confirmed_seconds:confirmed},
-      saved=>{setFinishReview(false);setFocusClock(null);notify({kind:'success',illustration:'session-complete',title:'Focus session saved',detail:`${formatFocusDuration(saved.focus_seconds??confirmed)} recorded.`});},
+      saved=>{setFinishReview(false);setFocusClock(null);
+        if(desktopBuild&&pdf&&pdfSessionRef.current.active===pdf.key)setReaderFocusMessage('Saved · '+formatFocusDuration(saved.focus_seconds??confirmed)+' focused');
+        notify({kind:'success',illustration:'session-complete',title:'Focus session saved',detail:`${formatFocusDuration(saved.focus_seconds??confirmed)} recorded.`});},
       setFocusReviewIssue,false);
   };
   const readDrive=useCallback(async<T,>(key:DriveRead,route:string,commit:(result:T)=>void,fail:(error:unknown)=>void,settled?:()=>void)=>{
@@ -1794,6 +1801,17 @@ export default function Page() {
       onOpenPicker={()=>setPdfPickerOpen(true)} onMinimize={minimizeReading}
       onExpand={()=>updatePdfSession(state=>({...state,minimized:false}))}
       onPage={changePdfPage} onZoom={changePdfZoom} onMark={changePdfMark} onLoadMarks={loadPdfMarks} onToggleItem={toggle}
+      focus={desktopBuild?{
+        session:active,anchor:focusClock,busy:busy||focusBusy||finishReview,mode:focusMode,
+        label:activeFocusItem?.title||activeFocusLabel,
+        course:data.courses.find(c=>c.id===active?.course_id)?.code,
+        message:readerFocusMessage,
+        start:(item,mode)=>{
+          setPracticeMode(null);setFocusCourse(pdf.courseId||'');setFocusItem(item);setFocusMode(mode);
+          void startFocus(pdf.courseId||'',item,mode);
+        },
+        toggle:()=>sessionAction(active?.status==='running'?'pause':'resume'),finish:reviewFinish
+      }:undefined}
       onFocus={item=>{minimizeReading();startFrom(item,pdf.courseId);}}
       onOpenResource={(r,beside)=>openStudyResource(r,undefined,{weekNumber:pdf.weekNumber,beside:beside?pdf.key:undefined})}/>}
     {pdf&&pdfPickerOpen&&<PdfFilePicker resources={data.resources} courses={data.courses} indexed={indexedFiles} tabs={pdfSession.tabs}
