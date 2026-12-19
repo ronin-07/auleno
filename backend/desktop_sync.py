@@ -38,7 +38,7 @@ class Drive:
         scope = str(self.ws.directory.resolve()) + ':' + google.client_id()
         return 'Auleno/Drive/' + hashlib.sha256(scope.encode()).hexdigest()
 
-    def session(self, client, form=None):
+    def session(self, client, form=None, *, reconnect=False):
         if form is None:
             if self.expiry > monotonic():
                 return
@@ -56,6 +56,10 @@ class Drive:
         if not account:
             raise HTTPException(403, 'Cannot verify Drive account.')
         if 'code' in form:
+            if reconnect:
+                owners = {self.account} if self.account else {row['drive_account'] for row in self.entries()}
+                if owners and account not in owners:
+                    raise HTTPException(409, 'Choose the Google account originally used for these PDFs.')
             if self.account and self.account != account:
                 raise HTTPException(409, 'Disconnect the current Drive account before switching.')
             if not tokens.get('refresh_token'):
@@ -181,6 +185,11 @@ class Drive:
                     self.pending.clear()
                     self.account, self.headers, self.expiry = '', {}, 0
                     return dict(connected=False)
+                if action == 'reconnect':
+                    _, form = google.authorize(ws.cancel, monotonic()+270, pick=False)
+                    ws.check_import()
+                    self.session(client, form, reconnect=True)
+                    return dict(connected=True)
                 if action == 'pick':
                     deadline = monotonic()+270
                     ids, form = google.authorize(ws.cancel, deadline)
@@ -197,8 +206,13 @@ class Drive:
                     return dict(files=files, connected=True)
                 records = self.entries()
                 if action == 'sync' and not self.account and not credential(self.key):
-                    return dict(connected=False)
-                self.session(client)
+                    return dict(connected=False, reconnect=bool(records))
+                try:
+                    self.session(client)
+                except HTTPException as error:
+                    if action == 'sync' and error.status_code == 401:
+                        return dict(connected=False, reconnect=True)
+                    raise
                 deadline = monotonic()+90
                 if action == 'link':
                     return self.link(client, request, deadline)
@@ -228,7 +242,10 @@ class Drive:
                     try:
                         self.update(client, row, deadline, Event())
                     except httpx.HTTPStatusError as exc:
-                        if exc.response.status_code in (401, 429):
+                        if exc.response.status_code == 401:
+                            self.expiry = 0
+                            return dict(connected=False, reconnect=True)
+                        if exc.response.status_code == 429:
                             self.expiry = 0
                             failed += len(records)-index
                             break

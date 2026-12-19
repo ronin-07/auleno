@@ -17,7 +17,7 @@ WATCHES = 'desktop-watches'
 
 class SourceRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    action: Literal['watch', 'scan', 'forget', 'add', 'drive', 'pick', 'link', 'sync', 'disconnect', 'availability', 'cancel', 'progress']
+    action: Literal['watch', 'scan', 'forget', 'add', 'drive', 'pick', 'reconnect', 'link', 'sync', 'disconnect', 'availability', 'cancel', 'progress']
     path: str | None = None
     folder: str | None = None
     files: list[str] = Field(default_factory=list, max_length=30)
@@ -79,7 +79,7 @@ class DesktopSources:
         destination = request.model_dump(include={'course_id', 'week_number', 'kind'})
         if request.action in ('sync', 'disconnect'):
             return ws.drive.handle(request)
-        if request.action in ('pick', 'link', 'availability'):
+        if request.action in ('pick', 'reconnect', 'link', 'availability'):
             with ws.importing():
                 return ws.drive.handle(request)
         if request.action == 'drive':

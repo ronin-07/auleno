@@ -60,6 +60,7 @@ export function useDesktopSources(enabled: boolean, drive: boolean) {
   }, [enabled, refresh]);
   const [status,setStatus]=useState('Checking Drive…');
   const [linked,setLinked]=useState<{id:string;name:string;offline:boolean}[]>([]);
+  const [reconnect,setReconnect]=useState(false);
   const [connected,setConnected]=useState(false);
   const [syncing,setSyncing]=useState(false);
   const syncingRef=useRef(false);
@@ -68,10 +69,11 @@ export function useDesktopSources(enabled: boolean, drive: boolean) {
     syncingRef.current=true;
     setSyncing(true);
     try {
-      const result=await desktopSource<{connected:boolean;count:number;failed:number;linked?:typeof linked}>('sync');
+      const result=await desktopSource<{connected:boolean;reconnect?:boolean;count:number;failed:number;linked?:typeof linked}>('sync');
+      setReconnect(!!result.reconnect);
       setConnected(result.connected);
       setLinked(result.linked??[]);
-      setStatus(!result.connected?'Choose PDFs to connect Google Drive.':result.failed?
+      setStatus(result.reconnect?'Reconnect to resume sync. Your PDFs are preserved.':!result.connected?'Choose PDFs to connect Google Drive.':result.failed?
         result.failed+' PDFs could not sync. Check access and retry.':
         result.count+' linked · Last checked '+new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}));
     } catch {setStatus('Sync paused. Check your connection or reconnect Drive.');}
@@ -84,7 +86,7 @@ export function useDesktopSources(enabled: boolean, drive: boolean) {
     window.addEventListener('online',sync);
     return ()=>{clearInterval(timer);window.removeEventListener('online',sync);};
   },[enabled,drive,sync]);
-  return enabled ? { folders, drive, error, refresh, scanning, sync, syncing, status, connected, linked } : null;
+  return enabled ? { folders, drive, error, refresh, scanning, sync, syncing, status, connected, linked, reconnect } : null;
 }
 
 type ImportProgress = {phase: string; cancelled: boolean};
@@ -145,11 +147,11 @@ export function SourceImport({ sources, drive, courses, initial, busy, onUploadi
     } catch(failure){setError(failure instanceof Error?failure.message:'Could not update storage.');}
     finally {setPending(false);onUploading(false);}
   };
-  const account=async(action:'pick'|'disconnect')=>{
+  const account=async(action:'pick'|'disconnect'|'reconnect')=>{
     setError('');setPending(true);onUploading(true);
     try {
       const result=await desktopSource<{files?:typeof picked}>(action);
-      setPicked(result.files??[]);setMarked((result.files??[]).map(f=>f.id));
+      if(action!=='reconnect'){setPicked(result.files??[]);setMarked((result.files??[]).map(f=>f.id));}
       void sync();
     } catch(failure){setError(failure instanceof Error?failure.message:'Drive unavailable.');}
     finally {setPending(false);onUploading(false);}
@@ -180,11 +182,13 @@ export function SourceImport({ sources, drive, courses, initial, busy, onUploadi
       <div className="desktop-file-selection drive-summary">
         <span role="status">{sources.syncing?'Checking Drive…':sources.status}</span>
         <button type="button" className="btn small secondary" disabled={blocked||sources.syncing} onClick={()=>void sync()}><RefreshCw size={15}/> Sync now</button>
+        {sources.reconnect&&<button type="button" className="btn small primary" disabled={blocked||sources.syncing}
+          onClick={()=>void account('reconnect')}>Reconnect Google Drive</button>}
         {sources.connected&&<button type="button" className="btn small secondary" disabled={blocked||sources.syncing}
           onClick={()=>void account('disconnect')}>Disconnect</button>}
       </div>
       <button type="button" className="btn secondary" disabled={blocked} onClick={()=>void account('pick')}>
-        <Cloud size={16}/> {sources.connected?'Choose PDFs in Google Drive':'Connect and choose PDFs'}
+        <Cloud size={16}/> {sources.connected||sources.reconnect?'Choose PDFs in Google Drive':'Connect and choose PDFs'}
       </button>
       {!!sources.linked.length&&<details><summary>Manage offline copies</summary>
         {sources.linked.map(file=><div key={file.id} className="desktop-file-selection">

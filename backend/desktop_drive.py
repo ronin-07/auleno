@@ -33,7 +33,7 @@ def check(cancel, deadline):
         raise HTTPException(408, 'Drive import timed out. Please try again.')
 
 
-def authorize(cancel: Event, deadline: float):
+def authorize(cancel: Event, deadline: float, *, pick=True):
     if not client_id():
         raise HTTPException(503, 'Google Drive is not configured in this desktop build.')
     state = secrets.token_urlsafe(32)
@@ -66,24 +66,25 @@ def authorize(cancel: Event, deadline: float):
             self.send_header('Cache-Control', 'no-store')
             self.send_header('Referrer-Policy', 'no-referrer')
             self.end_headers()
-            self.wfile.write(b'Return to Auleno to see your import. You can close this tab.')
+            self.wfile.write(b'Return to Auleno. You can close this tab.')
 
     with HTTPServer(('127.0.0.1', 0), Callback) as server:
         server.timeout = 0.3
         host = f'127.0.0.1:{server.server_port}'
         redirect = f'http://{host}/callback'
         params = dict(client_id=client_id(), redirect_uri=redirect, response_type='code',
-                      scope=SCOPE, prompt='consent', trigger_onepick='true', allow_multiple='true',
-                      mimetypes='application/pdf', access_type='offline', state=state,
+                      scope=SCOPE, prompt='consent', access_type='offline', state=state,
                       code_challenge=challenge, code_challenge_method='S256')
+        if pick:
+            params.update(trigger_onepick='true', allow_multiple='true', mimetypes='application/pdf')
         if not webbrowser.open('https://accounts.google.com/o/oauth2/v2/auth?' + urlencode(params)):
             raise HTTPException(503, 'Could not open your default browser.')
         while not result:
             check(cancel, deadline)
             server.handle_request()
-    if 'error' in result or len(result.get('code', [])) != 1 or len(result.get('picked_file_ids', [])) != 1:
+    if 'error' in result or len(result.get('code', [])) != 1 or (pick and len(result.get('picked_file_ids', [])) != 1):
         raise HTTPException(409, 'No Google files selected or access was declined.')
-    ids = list(dict.fromkeys(result['picked_file_ids'][0].split(',')))
+    ids = list(dict.fromkeys(result['picked_file_ids'][0].split(','))) if pick else []
     if len(ids) > 30 or not all(re.fullmatch(r'[\w-]{5,200}', i, re.ASCII) for i in ids):
         raise HTTPException(422, 'Select between 1 and 30 Google Drive PDFs.')
     return ids, dict(client_id=client_id(), redirect_uri=redirect, code=result['code'][0],

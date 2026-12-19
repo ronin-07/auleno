@@ -94,7 +94,8 @@ def test_local_and_watch_share_validation(tmp_path):
     assert len(ws.store.list(OWNER, 'resources')) == 1
 
 
-def test_picker_loopback_checks_state_and_pkce(monkeypatch):
+@pytest.mark.parametrize('pick', [True, False])
+def test_picker_loopback_checks_state_and_pkce(monkeypatch, pick):
     monkeypatch.setenv('AULENO_GOOGLE_DESKTOP_CLIENT_ID', 'example.apps.googleusercontent.com')
     with ThreadPoolExecutor(1) as pool:
         def callback(params):
@@ -103,13 +104,13 @@ def test_picker_loopback_checks_state_and_pkce(monkeypatch):
             with httpx.Client(trust_env=False) as client:
                 bad = client.get(url, params={'state': 'wrong', 'code': 'fake'})
                 good = client.get(url, params={'state': params['state'][0], 'code': 'local',
-                                               'picked_file_ids': 'fileA,fileB,fileB'})
+                                               **({'picked_file_ids': 'fileA,fileB,fileB'} if pick else {})})
                 return bad.status_code, good.status_code
 
         def browser(url):
             params = parse_qs(urlsplit(url).query)
             assert params['scope'] == [drive.SCOPE]
-            assert params['trigger_onepick'] == ['true']
+            assert params.get('trigger_onepick') == (['true'] if pick else None)
             assert params['code_challenge_method'] == ['S256']
             state['challenge'] = params['code_challenge'][0]
             state['responses'] = pool.submit(callback, params)
@@ -117,8 +118,8 @@ def test_picker_loopback_checks_state_and_pkce(monkeypatch):
 
         state = {}
         monkeypatch.setattr(drive.webbrowser, 'open', browser)
-        ids, form = drive.authorize(Event(), monotonic() + 8)
-        assert ids == ['fileA', 'fileB']
+        ids, form = drive.authorize(Event(), monotonic() + 8, pick=pick)
+        assert ids == (['fileA', 'fileB'] if pick else [])
         assert state['responses'].result() == (403, 200)
         digest = sha256(form['code_verifier'].encode()).digest()
         assert drive.base64.urlsafe_b64encode(digest).decode().rstrip('=') == state['challenge']
@@ -276,13 +277,17 @@ def test_drive_links_refresh_and_recovery(tmp_path, monkeypatch, offline):
         return vault.get(key)
     monkeypatch.setattr(sync, 'credential', credentials)
     monkeypatch.setattr(drive, 'authorize', lambda *_: (['fileA'], {'code': 'fake'}))
+    account = 'one'
+    expired = False
     data = PDF
     broken = False
     def provider(req):
         if req.url.path.endswith('/token'):
+            if expired and b'grant_type=refresh_token' in req.content:
+                return httpx.Response(400, json={'error':'invalid_grant'})
             return httpx.Response(200, json={'access_token': 'test', 'refresh_token': 'temporary'})
         if req.url.path.endswith('/about'):
-            return httpx.Response(200, json={'user': {'permissionId': 'one'}})
+            return httpx.Response(200, json={'user': {'permissionId': account}})
         if req.url.params.get('alt'):
             return httpx.Response(200, content=data[:-1] if broken else data)
         return httpx.Response(200, json={'name':'Math.pdf','size':len(data),
@@ -307,6 +312,20 @@ def test_drive_links_refresh_and_recovery(tmp_path, monkeypatch, offline):
     broken = False
     ws.drive.expiry = 0
     assert source(client,'sync').json()['failed'] == 0
+    assert client.get(url).content == data
+    expired = True
+    ws.drive.expiry = 0
+    ws.drive.account = ''
+    assert source(client,'sync').json()['reconnect']
+    def reauthorize(*args, pick):
+        assert not pick
+        return [], {'code':'renewed'}
+    monkeypatch.setattr(drive, 'authorize', reauthorize)
+    account = 'wrong'
+    assert source(client,'reconnect').status_code == 409
+    account = 'one'
+    assert source(client,'reconnect').json()['connected']
+    assert source(client,'sync').json()['count'] == 1
     assert client.get(url).content == data
     for mode in ('copy','link','copy' if offline else 'link'):
         assert source(client,'availability',files=[identifier],mode=mode).status_code == 200
