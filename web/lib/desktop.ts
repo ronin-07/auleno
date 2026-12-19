@@ -15,6 +15,7 @@ export async function enterDesktopFocusFullscreen() {
 export type DesktopWorkspace = 'personal' | 'sample';
 export type DesktopSetup = {
   api_version: number;
+  drive_available: boolean;
   initialized: boolean;
   personal_directory: string;
   beta: boolean;
@@ -42,7 +43,7 @@ export type DesktopSourceState = {
   folders: { id: string; name: string; warning: string; files: { id: string; name: string }[] }[];
 };
 
-export function desktopSource<T>(action: 'watch' | 'scan' | 'forget' | 'add' | 'drive' | 'cancel', options: {
+export function desktopSource<T>(action: 'watch' | 'scan' | 'forget' | 'add' | 'drive' | 'cancel' | 'progress', options: {
   folder?: string; files?: string[]; mode?: DesktopPdfMode; destination?: DesktopDestination;
 } = {}) {
   return desktopCommand<T>('desktop_sources', { action, ...options });

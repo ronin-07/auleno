@@ -297,7 +297,7 @@ pub async fn desktop_sources(
             let root = folder.into_path().map_err(|error| error.to_string())?;
             Some(root.into_os_string().into_string().map_err(|_| "Invalid folder name.")?)
         }
-        "scan" | "forget" | "add" | "drive" | "cancel" => None,
+        "scan" | "forget" | "add" | "drive" | "cancel" | "progress" => None,
         _ => return Err("Unknown document source.".into()),
     };
     let mut body = json!({

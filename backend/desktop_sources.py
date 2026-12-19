@@ -3,7 +3,7 @@ import hashlib
 import os
 from pathlib import Path
 import secrets
-from threading import Event, Lock
+from threading import Lock
 from typing import Literal
 
 from fastapi import Header, HTTPException
@@ -17,7 +17,7 @@ WATCHES = 'desktop-watches'
 
 class SourceRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    action: Literal['watch', 'scan', 'forget', 'add', 'drive', 'cancel']
+    action: Literal['watch', 'scan', 'forget', 'add', 'drive', 'cancel', 'progress']
     path: str | None = None
     folder: str | None = None
     files: list[str] = Field(default_factory=list, max_length=30)
@@ -43,7 +43,7 @@ def discover(root, known, managed):
                 for entry in entries:
                     budget -= 1
                     if budget < 0 or len(found) >= 500:
-                        return found, 'Partial scan. Choose a smaller folder or add the first results.'
+                        return found, 'Partial scan. Stop watching this folder and choose smaller subfolders to see all files.'
                     path = Path(entry.path)
                     if (entry.name.startswith('.') or entry.is_symlink() or path.is_junction()
                             or path == managed):
@@ -68,31 +68,25 @@ class DesktopSources:
     def __init__(self, workspace):
         self.workspace = workspace
         self.lock = Lock()
-        self.drive_lock = Lock()
-        self.cancel = Event()
 
     def handle(self, request: SourceRequest, x_study_hub_picker: str = Header(default='')):
         ws = self.workspace
         ws.require_picker(x_study_hub_picker)
+        if request.action in ('cancel', 'progress'):
+            return ws.import_status(request.action == 'cancel')
         if ws.sample or not ws.status()['initialized']:
             raise HTTPException(403, 'Use your personal workspace for document sources.')
-        if request.action == 'cancel':
-            self.cancel.set()
-            return {'cancelled': True}
         destination = request.model_dump(include={'course_id', 'week_number', 'kind'})
         if request.action == 'drive':
-            if not self.drive_lock.acquire(blocking=False):
-                raise HTTPException(409, 'A Drive import is already open.')
-            try:
-                self.cancel.clear()
-
+            with ws.importing():
                 def save(sources):
                     batch = AddPdfs(paths=list(map(str, sources)), mode='copy', **destination)
                     return ws.add_selected(batch, sources)
 
-                return desktop_drive.import_drive(self.cancel, save)
-            finally:
-                self.drive_lock.release()
+                return desktop_drive.import_drive(ws.cancel, save)
+        if request.action == 'add':
+            with ws.importing(), self.lock:
+                return self.folders(request, destination)
         with self.lock:
             return self.folders(request, destination)
 
@@ -112,6 +106,9 @@ class DesktopSources:
                 raise HTTPException(422, 'Choose a readable document folder outside managed storage.') from None
             existing = store.list(OWNER, WATCHES)
             if not any(Path(item['path']) == root for item in existing):
+                if any(root.is_relative_to(Path(item['path'])) or Path(item['path']).is_relative_to(root)
+                       for item in existing):
+                    raise HTTPException(409, 'Folders overlap. Stop watching the existing folder before replacing it.')
                 if len(existing) >= 8:
                     raise HTTPException(422, 'You can watch up to eight folders.')
                 store.create(OWNER, WATCHES, {'id': secrets.token_hex(16), 'path': str(root)})
@@ -138,7 +135,9 @@ class DesktopSources:
                 return ws.add_selected(AddPdfs(paths=list(map(str, paths)), mode=request.mode, **destination),
                                        watch_root=root)
             files = [{'id': key, 'name': str(path.relative_to(root))} for key, path in found.items()]
-            folders.append({'id': watch['id'], 'name': root.name, 'warning': warning,
+            known.update(os.path.normcase(str(path)) for path in found.values())
+            duplicate = sum(Path(item['path']).name.casefold() == root.name.casefold() for item in watches) > 1
+            folders.append({'id': watch['id'], 'name': str(root) if duplicate else root.name, 'warning': warning,
                             'files': sorted(files, key=lambda row: row['name'].casefold())})
         if request.action == 'add':
             raise HTTPException(404, 'This folder is no longer watched.')

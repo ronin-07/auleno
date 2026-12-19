@@ -1,13 +1,14 @@
 """First-run setup and local PDF storage for the bundled desktop process."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 import hmac
 import os
 from pathlib import Path
 import re
 import shutil
 import stat
-from threading import RLock
+from threading import Event, Lock, RLock
 from typing import Literal
 
 from fastapi import APIRouter, Header, HTTPException
@@ -83,6 +84,9 @@ class DesktopWorkspace:
         self.directory = directory
         self.copies = directory / 'pdfs'
         self.lock = RLock()
+        self.import_lock = Lock()
+        self.cancel = Event()
+        self.import_phase = 'idle'
         self.picker_token = picker_token.encode('ascii')
         self.seed_sample = seed_sample
         self.create_resource = create_resource
@@ -102,7 +106,8 @@ class DesktopWorkspace:
 
     def status(self):
         profile = self.store.get(OWNER, SETTINGS, SETUP_ID)
-        return {'api_version': 2, 'initialized': profile is not None, 'data_directory': str(self.directory),
+        import desktop_drive
+        return {'api_version': 2, 'drive_available': bool(desktop_drive.client_id()), 'initialized': profile is not None, 'data_directory': str(self.directory),
                 'personal_directory': str(self.personal_directory or self.directory),
                 'beta': self.beta, 'workspace': 'sample' if self.sample else 'personal'}
 
@@ -128,7 +133,31 @@ class DesktopWorkspace:
 
     def add(self, batch: AddPdfs, x_study_hub_picker: str = Header(default='')):
         self.require_picker(x_study_hub_picker)
-        return self.add_selected(batch)
+        with self.importing():
+            return self.add_selected(batch)
+
+    @contextmanager
+    def importing(self):
+        with self.import_lock:
+            if self.import_phase != 'idle':
+                raise HTTPException(409, 'Another import is in progress.')
+            self.cancel.clear()
+            self.import_phase = 'preparing'
+        try:
+            yield
+        finally:
+            with self.import_lock:
+                self.import_phase = 'idle'
+
+    def import_status(self, cancel=False):
+        with self.import_lock:
+            if cancel and self.import_phase not in ('idle', 'saving'):
+                self.cancel.set()
+            return {'phase': self.import_phase, 'cancelled': self.cancel.is_set()}
+
+    def check_import(self):
+        if self.cancel.is_set():
+            raise HTTPException(409, 'PDF import cancelled.')
 
     def add_selected(self, batch: AddPdfs, sources=None, *, watch_root=None):
         course_id = batch.course_id or LIBRARY_ID
@@ -152,7 +181,10 @@ class DesktopWorkspace:
             additions = []
             written = []
             try:
-                for path in paths:
+                for index, path in enumerate(paths, 1):
+                    self.check_import()
+                    with self.import_lock:
+                        self.import_phase = f'Adding PDF {index} of {len(paths)}'
                     original, title = sources[path] if sources else (os.path.normcase(str(path)), path.name)
                     if original in originals:
                         continue
@@ -169,6 +201,7 @@ class DesktopWorkspace:
                                 written.append(destination)
                                 remaining = size
                                 while remaining:
+                                    self.check_import()
                                     chunk = file.read(min(CHUNK_BYTES, remaining))
                                     if not chunk:
                                         raise HTTPException(409, 'A PDF changed during import. Please retry.')
@@ -187,6 +220,9 @@ class DesktopWorkspace:
                         self.create_resource(tx, resource)
                         tx.create(FILE_RECORDS, entry)
 
+                with self.import_lock:
+                    self.check_import()
+                    self.import_phase = 'saving'
                 if additions:
                     self.store.workspace_atomic(OWNER, save)
             except OSError:

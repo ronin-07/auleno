@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useState, type ComponentProps } from 'react';
 import { FileDown, FileText, HardDrive, Link2, LoaderCircle, Plus, X } from 'lucide-react';
-import { SourceImport, type useDesktopSources } from '@/components/desktop-sources';
+import { ImportControls, SourceImport, type useDesktopSources } from '@/components/desktop-sources';
 import { Card, SectionTitle } from '@/components/common';
 import { ResourceRemovalDialog } from '@/components/resource-removal-dialog';
 import { ResourceAssignmentFields, ResourceLibrary, ResourcesView } from '@/components/resources-view';
@@ -112,7 +112,7 @@ export function DesktopLibrary({ sources, courses, resources, destination, busy,
   };
 
   return <ResourcesView dropping={dragging && dropAvailable} action={
-    <button type="button" className="btn secondary" aria-expanded={open} aria-controls={open ? 'desktop-upload-panel' : undefined}
+    <button type="button" className="btn secondary" aria-expanded={open} aria-controls={open ? 'desktop-import' : undefined}
         disabled={blocked} onClick={() => setOpen(current => !current)}>
         <Plus size={16} aria-hidden="true"/> Add PDFs
     </button>
@@ -121,6 +121,7 @@ export function DesktopLibrary({ sources, courses, resources, destination, busy,
     {!open && available > 0 && !destination?.examPaperId && <button className="btn small secondary" type="button" disabled={blocked}
       onClick={() => { setOpen(true); setSource('watch'); }}>Review {available} new {available === 1 ? 'PDF' : 'PDFs'}</button>}
     {open && <Card className="resource-upload-panel">
+      <div id="desktop-import">
       <SectionTitle title="Add PDFs"/>
       {sources && !destination?.examPaperId && <div className="desktop-file-selection" role="group" aria-label="PDF source">
         {(['local','watch','drive'] as const).map(id => <button key={id} type="button" disabled={blocked}
@@ -129,12 +130,14 @@ export function DesktopLibrary({ sources, courses, resources, destination, busy,
           {{local:'This computer',watch:'Watched folders',drive:'Google Drive'}[id]}
         </button>)}
       </div>}
-      {sources && source !== 'local' ? <SourceImport key={source} sources={sources} drive={source === 'drive'}
+      {sources && !destination?.examPaperId && (['watch','drive'] as const).map(id =>
+        <div key={id} hidden={source !== id}><SourceImport sources={sources} drive={id === 'drive'}
         courses={activeCourses} initial={destination} busy={blocked} onUploading={onUploading}
         onImported={async message => {
           setStatus(message); setOpen(false); setFilter('');
           if (!await onUpdated()) setError('Refresh Resources to see your PDFs.');
-        }}/> : <form id="desktop-upload-panel" onSubmit={event => { event.preventDefault(); void add(); }}>
+        }}/></div>)}
+      {source === 'local' && <form id="desktop-upload-panel" onSubmit={event => { event.preventDefault(); void add(); }}>
         <fieldset className="desktop-storage-options" aria-label="How to store the PDFs" disabled={blocked}>
           {fileModes.map(({ id, title, detail, icon: Icon }) =>
             <label key={id} className={`btn small desktop-storage-option ${mode === id ? 'primary' : 'secondary'}`}>
@@ -164,6 +167,7 @@ export function DesktopLibrary({ sources, courses, resources, destination, busy,
             onCourse={id => { setCourse(id); setWeek(0); }} onWeek={setWeek} onKind={setKind}/>
         </fieldset>
         <div className="desktop-upload-footer">
+          {pending === 'adding' && <ImportControls/>}
           <button type="submit" className="btn primary" disabled={blocked || !selectedFiles.length || (Boolean(examPaperId) && selectedFiles.length !== 1)}>
             {pending === 'adding' && <LoaderCircle size={15} className="spin" aria-hidden="true"/>}
             {selectedFiles.length ? `Add ${selectedFiles.length} ${noun}` : 'Add PDFs'}
@@ -171,6 +175,7 @@ export function DesktopLibrary({ sources, courses, resources, destination, busy,
         </div>
         {examPaperId && selectedFiles.length > 1 && <p className="muted">Choose one solution PDF for this exam paper.</p>}
       </form>}
+      </div>
     </Card>}
     {status && <p className="desktop-library-feedback muted" role="status">{status}</p>}
     {error && <p className="desktop-library-feedback exam-attempt-error" role="alert">{error}</p>}

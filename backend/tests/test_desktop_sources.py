@@ -220,3 +220,47 @@ def test_failed_relocation_keeps_source_and_can_retry(tmp_path, monkeypatch):
     target = storage.load_workspaces(ws.directory).personal
     assert (target / 'pdfs' / copy.name).read_bytes() == PDF
     assert original.read_bytes() == PDF
+
+
+def test_watches_reject_overlap_and_distinguish_same_names(tmp_path):
+    ws, client = workspace(tmp_path)
+    for letter in ('a', 'b'):
+        root = tmp_path / letter / 'Inbox'
+        root.mkdir(parents=True)
+        (root / 'nested').mkdir()
+        (root / 'nested' / 'test.pdf').write_bytes(PDF)
+        assert source(client, 'watch', path=str(root)).status_code == 200
+        for other in (root.parent, root / 'nested'):
+            assert source(client, 'watch', path=str(other)).status_code == 409
+    folders = source(client, 'scan').json()['folders']
+    assert len({f['name'] for f in folders}) == 2
+    ws.store.create(OWNER, 'desktop-watches', {'id': 'legacy', 'path': str(root / 'nested')})
+    assert sum(len(f['files']) for f in source(client, 'scan').json()['folders']) == 2
+
+
+def test_cancel_in_copy_rolls_back_and_retry_succeeds(tmp_path, monkeypatch):
+    import desktop_workspace
+    ws, client = workspace(tmp_path)
+    pdf = tmp_path / 'original.pdf'
+    pdf.write_bytes(PDF)
+    batch = {'paths': [str(pdf)], 'mode': 'copy'}
+    usage = desktop_workspace.shutil.disk_usage
+    def interrupt(path):
+        assert source(client, 'progress').json()['phase'] == 'Adding PDF 1 of 1'
+        assert source(client, 'cancel').json()['cancelled']
+        return usage(path)
+    with monkeypatch.context() as patch:
+        patch.setattr(desktop_workspace.shutil, 'disk_usage', interrupt)
+        assert client.post('/api/desktop/pdfs', json=batch).status_code == 409
+    assert not list(ws.copies.glob('*.pdf')) and not ws.local_resources()
+    assert pdf.read_bytes() == PDF
+    assert client.post('/api/desktop/pdfs', json=batch).json()['added'] == 1
+    assert source(client, 'progress').json()['phase'] == 'idle'
+
+
+def test_cancel_during_commit_reports_finishing(tmp_path):
+    ws, client = workspace(tmp_path)
+    with ws.importing():
+        ws.import_phase = 'saving'
+        assert source(client, 'cancel').json() == {'phase': 'saving', 'cancelled': False}
+        assert source(client, 'drive').status_code == 409

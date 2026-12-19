@@ -129,7 +129,7 @@ export default function Page() {
   const [desktopDestination,setDesktopDestination] = useState<DesktopDestination|null>(null);
   const [desktopUploading,setDesktopUploading] = useState(false);
   const [desktopChanging,setDesktopChanging] = useState(false);
-  const desktopSources=useDesktopSources(Boolean(desktopBuild && desktopSetup?.initialized && desktopSetup.workspace==='personal' && !desktopChanging));
+  const desktopSources=useDesktopSources(Boolean(desktopBuild && desktopSetup?.initialized && desktopSetup.workspace==='personal' && !desktopChanging), Boolean(desktopSetup?.drive_available));
   const desktopChangeRef=useRef(false);
   const [relinking,setRelinking] = useState(false);
   const loadedUserRef=useRef<string|null>(null);
