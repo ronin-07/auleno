@@ -139,10 +139,13 @@ async def callback(code: str | None = None, state: str | None = None, error: str
     uid = _decode_state(state, cfg['APP_SIGNING_SECRET'])
     store = _store()
     challenge_id = hashlib.sha256(state.encode()).hexdigest()
-    challenge = store.get(uid, 'oauth-challenges', challenge_id)
-    if not challenge or challenge.get('created_at', 0) < time.time() - 600:
-        raise HTTPException(400, 'OAuth request was not initiated here, expired or already used')
-    store.delete(uid, 'oauth-challenges', challenge_id)
+    def consume(tx):
+        challenge = tx.get('oauth-challenges', challenge_id)
+        if not challenge or challenge.get('created_at', 0) < time.time() - 600:
+            raise HTTPException(400, 'OAuth request was not initiated here, expired or already used')
+        tx.delete('oauth-challenges', challenge_id)
+
+    await asyncio.to_thread(store.workspace_atomic, uid, consume)
     async with httpx.AsyncClient(timeout=20) as client:
         response = await client.post(GOOGLE_TOKEN, data={
             'code': code, 'client_id': cfg['GOOGLE_CLIENT_ID'],

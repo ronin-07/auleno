@@ -1,6 +1,6 @@
 export const aulenoBrand = {
   name: 'Auleno',
-  version: '0.9.0-alpha.1',
+  version: process.env.NEXT_PUBLIC_DESKTOP_VERSION || '0.9.0-alpha.1',
   title: 'Auleno | Personal academic workspace',
   tagline: 'A calm space for focused learning.',
   secondaryTagline: 'Plan with clarity. Learn with purpose.',

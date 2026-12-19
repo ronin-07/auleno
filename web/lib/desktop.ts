@@ -14,6 +14,7 @@ export async function enterDesktopFocusFullscreen() {
 
 export type DesktopWorkspace = 'personal' | 'sample';
 export type DesktopSetup = {
+  api_version: number;
   initialized: boolean;
   personal_directory: string;
   beta: boolean;

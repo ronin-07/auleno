@@ -56,6 +56,9 @@ jobs:
       - name: Prepare the build environment
         shell: bash
         run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$TAURI_TARGET"
+      - name: Check native dependencies for advisories
+        shell: bash
+        run: python scripts/check_desktop_advisories.py "$TAURI_TARGET"
       - name: Bundle and test the local backend
         shell: bash
         run: |

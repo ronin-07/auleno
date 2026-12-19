@@ -102,7 +102,7 @@ class DesktopWorkspace:
 
     def status(self):
         profile = self.store.get(OWNER, SETTINGS, SETUP_ID)
-        return {'initialized': profile is not None, 'data_directory': str(self.directory),
+        return {'api_version': 2, 'initialized': profile is not None, 'data_directory': str(self.directory),
                 'personal_directory': str(self.personal_directory or self.directory),
                 'beta': self.beta, 'workspace': 'sample' if self.sample else 'personal'}
 

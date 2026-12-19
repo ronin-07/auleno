@@ -457,6 +457,7 @@ export default function Page() {
         if (desktopBuild && !hadSnapshot) {
           const setup = await api<DesktopSetup>('/api/desktop/setup',null,{timeoutMs:15000,signal});
           if (signal.aborted) return false;
+          if (setup.api_version !== 2) throw new Error('Desktop components do not match. Reinstall the matching Auleno build.');
           setDesktopSetup(setup);
           if (!setup.initialized) return false;
         }

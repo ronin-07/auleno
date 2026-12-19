@@ -73,7 +73,7 @@ export function DesktopSettings({ setup, busy, onSwitch, onMove }: {
   };
 
   return <div className="stack desktop-settings">
-    <div className="page-heading"><div><h1>Settings</h1><p>{aulenoBrand.name} {aulenoBrand.version}</p></div></div>
+    <div className="page-heading"><div><h1>Settings</h1><p>{aulenoBrand.name} {aulenoBrand.version} · {setup.beta ? 'Beta' : 'Desktop'} · {process.env.NEXT_PUBLIC_DESKTOP_REVISION || 'local'}</p></div></div>
     {setup.beta && <Card className="desktop-settings-panel">
       <SectionTitle title="Workspace"/>
       <div className="desktop-data-location">
@@ -88,7 +88,7 @@ export function DesktopSettings({ setup, busy, onSwitch, onMove }: {
       <div className="desktop-data-location">
         <div><strong>Personal workspace location</strong><span>{setup.personal_directory}</span></div>
         <button type="button" className="btn secondary" disabled={busy || !!pending} onClick={() => void change('move')}>
-          <FolderInput size={16} aria-hidden="true"/> Change location…
+          <FolderInput size={16} aria-hidden="true"/> Move personal workspace…
         </button>
       </div>
       <p className="muted">Auleno creates a workspace folder in the location you choose. Imported PDFs move with your workspace. Linked originals stay in place.</p>
