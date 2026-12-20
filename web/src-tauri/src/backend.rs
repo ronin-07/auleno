@@ -148,6 +148,9 @@ fn backend_command() -> Result<Command, String> {
     let mut command = Command::new(executable.with_file_name(backend_name));
     if let Some(client_id) = option_env!("AULENO_GOOGLE_DESKTOP_CLIENT_ID") {
         command.env("AULENO_GOOGLE_DESKTOP_CLIENT_ID", client_id);
+        if let Some(secret) = option_env!("AULENO_GOOGLE_DESKTOP_CLIENT_SECRET") {
+            command.env("AULENO_GOOGLE_DESKTOP_CLIENT_SECRET", secret);
+        }
     }
     #[cfg(windows)]
     {

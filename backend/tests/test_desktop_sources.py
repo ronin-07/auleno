@@ -18,6 +18,11 @@ PDF = b'%PDF-1.4\nsample'
 HEADERS = {'x-study-hub-picker': 'test-picker'}
 
 
+@pytest.fixture(autouse=True)
+def desktop_client(monkeypatch):
+    monkeypatch.setenv('AULENO_GOOGLE_DESKTOP_CLIENT_SECRET', 'synthetic-desktop-value')
+
+
 def workspace(tmp_path, sample=False, beta=False):
     root = tmp_path / 'workspace'
     store = SQLiteStore(str(root / 'workspace.sqlite3'))
@@ -126,6 +131,7 @@ def test_picker_loopback_checks_state_and_pkce(monkeypatch, pick):
                 return bad.status_code, good.status_code
 
         def browser(url):
+            assert 'synthetic-desktop-value' not in url and 'client_secret' not in url
             params = parse_qs(urlsplit(url).query)
             assert params['scope'] == [drive.SCOPE]
             assert params.get('trigger_onepick') == (['true'] if pick else None)
@@ -150,6 +156,7 @@ def test_drive_copy_dedup_and_atomic_failure(tmp_path, monkeypatch):
 
     def provider(request):
         if request.url.host == 'oauth2.googleapis.com':
+            assert parse_qs(request.content.decode())['client_secret'] == ['synthetic-desktop-value']
             return httpx.Response(200, json={'access_token': 'ephemeral'})
         assert request.url.host == 'www.googleapis.com'
         assert request.headers['authorization'] == 'Bearer ephemeral'
@@ -284,6 +291,26 @@ def test_cancel_during_commit_reports_finishing(tmp_path):
         assert source(client, 'cancel').json() == {'phase': 'saving', 'cancelled': False}
         assert source(client, 'drive').status_code == 409
 
+@pytest.mark.parametrize('sample', [True, False])
+@pytest.mark.parametrize('error,status', [('invalid_request', 503), ('invalid_client', 503),
+                                          ('invalid_grant', 409), ('unknown', 502)])
+def test_drive_exchange_error_is_safe(tmp_path, monkeypatch, sample, error, status):
+    ws, client = workspace(tmp_path, sample=sample, beta=True)
+    monkeypatch.setattr(drive, 'authorize', lambda *_: (['fileA'], {'code': 'fake'}))
+    def provider(req):
+        assert req.url.host == 'oauth2.googleapis.com'
+        return httpx.Response(401 if error == 'invalid_client' else 400,
+                              json={'error': error, 'error_description': 'private detail'})
+    real = httpx.Client
+    monkeypatch.setattr(drive.httpx, 'Client', lambda **kw: real(transport=httpx.MockTransport(provider), **kw))
+    response = source(client, 'pick')
+    assert response.status_code == status
+    assert 'private detail' not in response.text and 'Reconnect' not in response.text
+    assert not ws.drive.pending and not ws.drive.headers
+    monkeypatch.delenv('AULENO_GOOGLE_DESKTOP_CLIENT_SECRET')
+    assert source(client, 'pick').status_code == 503
+
+
 @pytest.mark.parametrize('offline', [True, False])
 @pytest.mark.parametrize('sample', [True, False])
 def test_drive_links_refresh_and_recovery(tmp_path, monkeypatch, offline, sample):
@@ -302,9 +329,11 @@ def test_drive_links_refresh_and_recovery(tmp_path, monkeypatch, offline, sample
     broken = False
     def provider(req):
         if req.url.path.endswith('/token'):
+            assert parse_qs(req.content.decode())['client_secret'] == ['synthetic-desktop-value']
             if expired and b'grant_type=refresh_token' in req.content:
                 return httpx.Response(400, json={'error':'invalid_grant'})
             return httpx.Response(200, json={'access_token': 'test', 'refresh_token': 'temporary'})
+        assert b'synthetic-desktop-value' not in req.content and 'synthetic-desktop-value' not in str(req.url)
         if req.url.path.endswith('/about'):
             return httpx.Response(200, json={'user': {'permissionId': account}})
         if req.url.params.get('alt'):

@@ -18,7 +18,6 @@ import desktop_drive as google
 from desktop_vault import credential
 from desktop_workspace import OWNER, FILE_RECORDS, LIBRARY_ID, open_pdf
 
-TOKEN = 'https://oauth2.googleapis.com/token'
 ABOUT = 'https://www.googleapis.com/drive/v3/about'
 FAILURES = (httpx.HTTPError, OSError, ValueError, KeyError, TypeError, webbrowser.Error)
 
@@ -46,10 +45,7 @@ class Drive:
             if not refresh:
                 raise HTTPException(401, 'Connect Google Drive to continue.')
             form = dict(client_id=google.client_id(), grant_type='refresh_token', refresh_token=refresh)
-        response = client.post(TOKEN, data=form)
-        if response.status_code in (400, 401):
-            raise HTTPException(401, 'Reconnect Google Drive to continue.')
-        tokens = response.raise_for_status().json()
+        tokens = google.exchange(client, form)
         headers = {'Authorization': 'Bearer ' + tokens['access_token']}
         user = client.get(ABOUT, headers=headers, params={'fields': 'user(permissionId)'}).raise_for_status().json()
         account = user['user']['permissionId']

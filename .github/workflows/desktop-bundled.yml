@@ -28,11 +28,13 @@ jobs:
             target: x86_64-pc-windows-msvc
             bundles: nsis
             oauth_variable: AULENO_GOOGLE_CLIENT_WINDOWS
+            oauth_secret: AULENO_GOOGLE_SECRET_WINDOWS
           - platform: macos-arm64
             runner: macos-15
             target: aarch64-apple-darwin
             bundles: app,dmg
             oauth_variable: AULENO_GOOGLE_CLIENT_MACOS
+            oauth_secret: AULENO_GOOGLE_SECRET_MACOS
     env:
       TAURI_TARGET: ${{ matrix.target }}
       TAURI_BUNDLES: ${{ matrix.bundles }}
@@ -78,9 +80,15 @@ jobs:
       - name: Build the desktop installer
         env:
           AULENO_GOOGLE_DESKTOP_CLIENT_ID: ${{ vars[matrix.oauth_variable] }}
+          AULENO_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets[matrix.oauth_secret] }}
         working-directory: web
         shell: bash
-        run: npm run desktop:build -- --target "$TAURI_TARGET" --bundles "$TAURI_BUNDLES" -- --locked
+        run: |
+          if [[ -z "$AULENO_GOOGLE_DESKTOP_CLIENT_ID" || -z "$AULENO_GOOGLE_DESKTOP_CLIENT_SECRET" ]]; then
+            echo "::error::Missing desktop Drive OAuth configuration for $TAURI_TARGET"
+            exit 1
+          fi
+          npm run desktop:build -- --target "$TAURI_TARGET" --bundles "$TAURI_BUNDLES" -- --locked
       - name: Find the installer and report its size
         id: package
         shell: pwsh

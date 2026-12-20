@@ -26,6 +26,29 @@ def client_id():
     return value if re.fullmatch(r'[A-Za-z0-9_-]+\.apps\.googleusercontent\.com', value) else ''
 
 
+def exchange(client, form):
+    """Keep installed-client configuration and provider error bodies out of the webview."""
+    secret = os.getenv('AULENO_GOOGLE_DESKTOP_CLIENT_SECRET', '').strip()
+    configuration = 'Google Drive is not configured correctly in this build. Install an updated Auleno build.'
+    if not secret:
+        raise HTTPException(503, configuration)
+    response = client.post('https://oauth2.googleapis.com/token', data={**form, 'client_secret': secret})
+    if response.status_code in (400, 401):
+        try:
+            body = response.json()
+        except ValueError:
+            body = {}
+        error = body.get('error') if isinstance(body, dict) else None
+        if error == 'invalid_grant':
+            if form.get('grant_type') == 'refresh_token':
+                raise HTTPException(401, 'Reconnect Google Drive to continue.')
+            raise HTTPException(409, 'Google sign-in expired or was already used. Please try again.')
+        if error in ('invalid_client', 'unauthorized_client', 'redirect_uri_mismatch', 'invalid_request'):
+            raise HTTPException(503, configuration)
+        raise HTTPException(502, 'Google could not complete sign-in. Please try again.')
+    return response.raise_for_status().json()
+
+
 def check(cancel, deadline):
     if cancel.is_set():
         raise HTTPException(409, 'Drive import cancelled.')
@@ -126,8 +149,7 @@ def import_drive(cancel, save):
         ids, form = authorize(cancel, deadline)
         check(cancel, deadline)
         with httpx.Client(timeout=20, follow_redirects=False, trust_env=False) as client, TemporaryDirectory() as tmp:
-            response = client.post('https://oauth2.googleapis.com/token', data=form)
-            token = response.raise_for_status().json()['access_token']
+            token = exchange(client, form)['access_token']
             headers = {'Authorization': f'Bearer {token}'}
             sources = {}
             remaining = BATCH_LIMIT
