@@ -16,6 +16,7 @@ from fastapi import HTTPException
 import httpx
 
 SCOPE = 'https://www.googleapis.com/auth/drive.file'
+BROWSE_SCOPE = 'https://www.googleapis.com/auth/drive.readonly'
 API = 'https://www.googleapis.com/drive/v3/files/'
 LIMIT = 100 * 1024 * 1024
 BATCH_LIMIT = 250 * 1024 * 1024
@@ -96,7 +97,7 @@ def authorize(cancel: Event, deadline: float, *, pick=True):
         host = f'127.0.0.1:{server.server_port}'
         redirect = f'http://{host}/callback'
         params = dict(client_id=client_id(), redirect_uri=redirect, response_type='code',
-                      scope=SCOPE, prompt='consent', access_type='offline', state=state,
+                      scope=SCOPE if pick else BROWSE_SCOPE, prompt='consent', access_type='offline', state=state,
                       code_challenge=challenge, code_challenge_method='S256')
         if pick:
             params.update(trigger_onepick='true', allow_multiple='true', mimetypes='application/pdf')

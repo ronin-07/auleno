@@ -133,7 +133,7 @@ def test_picker_loopback_checks_state_and_pkce(monkeypatch, pick):
         def browser(url):
             assert 'synthetic-desktop-value' not in url and 'client_secret' not in url
             params = parse_qs(urlsplit(url).query)
-            assert params['scope'] == [drive.SCOPE]
+            assert params['scope'] == [drive.SCOPE if pick else drive.BROWSE_SCOPE]
             assert params.get('trigger_onepick') == (['true'] if pick else None)
             assert params['code_challenge_method'] == ['S256']
             state['challenge'] = params['code_challenge'][0]
@@ -380,3 +380,86 @@ def test_drive_links_refresh_and_recovery(tmp_path, monkeypatch, offline, sample
         assert bool(list(ws.copies.glob('*.pdf'))) == (mode=='copy')
     assert source(client,'disconnect').json()['connected'] is False
     assert client.get(url).status_code == (200 if offline else 503)
+
+@pytest.mark.parametrize('sample', [True, False])
+def test_desktop_drive_browser(tmp_path, monkeypatch, sample):
+    import desktop_sync as sync
+    ws, client = workspace(tmp_path, sample=sample, beta=True)
+    vault = {}
+    signins = []
+    queries = []
+    scope = drive.SCOPE
+    name = 'Synthetic.pdf'
+    account = 'original'
+
+    def credential(key, value=None):
+        if value is not None:
+            vault[key] = value
+        return vault.get(key)
+
+    def signin(*args, pick):
+        assert not pick
+        signins.append(True)
+        return [], {'code': 'fake'}
+
+    def provider(req):
+        if req.url.path.endswith('/token'):
+            return httpx.Response(200, json=dict(access_token='private-token', refresh_token='secret-refresh', scope=scope))
+        assert req.headers['authorization'] == 'Bearer private-token'
+        assert req.method == 'GET'
+        if req.url.path.endswith('/about'):
+            return httpx.Response(200, json={'user': {'permissionId': account}})
+        pdf = dict(id='privatePDF', name=name, mimeType='application/pdf', size=str(len(PDF)))
+        if req.url.path.endswith('/files'):
+            queries.append(req.url.params['q'])
+            if req.url.params.get('pageToken'):
+                assert req.url.params['pageToken'] == 'private-next'
+                return httpx.Response(200, json={'files': [pdf]})
+            return httpx.Response(200, json={'files': [
+                dict(id='privateFolder', name='Week', mimeType='application/vnd.google-apps.folder'),
+                dict(pdf, id='tooBig', size=str(drive.LIMIT+1)),
+                dict(pdf, id='trashFile', trashed=True), dict(pdf, mimeType='text/plain')],
+                'nextPageToken': 'private-next'})
+        assert req.url.path.endswith('/privatePDF')
+        return httpx.Response(200, json=pdf)
+
+    real = httpx.Client
+    monkeypatch.setattr(sync.httpx, 'Client', lambda **kw: real(transport=httpx.MockTransport(provider), **kw))
+    monkeypatch.setattr(sync, 'credential', credential)
+    monkeypatch.setattr(drive, 'authorize', signin)
+    vault[ws.drive.key] = 'legacy'
+    assert source(client, 'browse').status_code == 403
+    scope = drive.BROWSE_SCOPE
+    assert source(client, 'reconnect').is_success
+    assert source(client, 'sync').json()['browsing']
+    assert source(client, 'browse', folder='privateFolder').status_code == 409
+    first = source(client, 'browse').json()
+    assert 'private' not in str(first) and 'secret-refresh' not in str(first)
+    folder, large = first['entries']
+    assert folder['folder'] and large['disabled']
+    assert "'root' in parents" in queries[-1]
+    assert source(client, 'browse', folder=folder['id'], cursor=first['cursor']).status_code == 409
+    second = source(client, 'browse', cursor=first['cursor']).json()
+    key = second['entries'][0]['id']
+    assert 'private' not in str(second)
+    ws.drive.expiry = 0
+    assert source(client, 'browse', folder=folder['id']).is_success
+    assert "'privateFolder' in parents" in queries[-1]
+    assert source(client, 'browse', query="O'Neil").is_success
+    assert "name contains 'O\\'Neil'" in queries[-1]
+    assert len(signins) == 1
+    assert source(client, 'link', files=['privatePDF']).status_code == 409
+    assert source(client, 'browse', files=[key]).is_success
+    assert key in ws.drive.pending
+    name = 'Changed.pdf'
+    assert source(client, 'link', files=[key]).status_code == 409
+    assert not ws.store.list(OWNER, 'resources')
+    name = 'Synthetic.pdf'
+    assert source(client, 'link', files=[key]).json()['added'] == 1
+    assert source(client, 'link', files=[key]).status_code == 409
+    assert source(client, 'disconnect').is_success
+    assert not ws.drive.pending and not ws.drive.folders
+    assert source(client, 'connect').is_success
+    account = 'different'
+    ws.drive.expiry = 0
+    assert source(client, 'browse').status_code == 409

@@ -274,6 +274,8 @@ pub async fn desktop_sources(
     app: tauri::AppHandle,
     action: String,
     folder: Option<String>,
+    query: Option<String>,
+    cursor: Option<String>,
     files: Option<Vec<String>>,
     mode: Option<String>,
     destination: Option<Destination>,
@@ -297,11 +299,12 @@ pub async fn desktop_sources(
             let root = folder.into_path().map_err(|error| error.to_string())?;
             Some(root.into_os_string().into_string().map_err(|_| "Invalid folder name.")?)
         }
-        "scan" | "forget" | "add" | "drive" | "pick" | "reconnect" | "link" | "sync" | "disconnect" | "availability" | "cancel" | "progress" => None,
+        "browse" | "connect" | "scan" | "forget" | "add" | "drive" | "pick" | "reconnect" | "link" | "sync" | "disconnect" | "availability" | "cancel" | "progress" => None,
         _ => return Err("Unknown document source.".into()),
     };
     let mut body = json!({
         "action": action, "path": path, "folder": folder,
+        "query": query.unwrap_or_default(), "cursor": cursor,
         "files": files.unwrap_or_default(), "mode": mode.as_deref().unwrap_or("link"),
     });
     if let Some(target) = destination {

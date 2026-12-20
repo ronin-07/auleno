@@ -2257,7 +2257,10 @@ html[data-study-hub-theme="light"]{color-scheme:light}
 #desktop-import .import-surface label{cursor:pointer;font-weight:600}
 #desktop-import .desktop-storage-options{margin-top:0}
 #desktop-import #desktop-upload-panel>.import-surface:first-child{margin-bottom:14px}
-#desktop-watch-panel .import-surface .desktop-file-selection{margin-top:12px}
+#desktop-watch-panel .import-surface .desktop-file-selection,
+#desktop-drive-panel .import-surface .desktop-file-selection{margin-top:12px}
+#desktop-drive-panel .desktop-file-selection ul{flex-basis:100%}
+#desktop-drive-panel input[type=search]{flex:1 1 190px;background:var(--soft);color:inherit;border:1px solid var(--line);border-radius:8px;padding:8px}
 #desktop-import input[type=checkbox]{appearance:none;display:inline-grid;place-content:center;vertical-align:middle;flex:none;width:20px;height:20px;padding:0;margin:0 6px 0 0;border-radius:6px;border:1.5px solid var(--teal);background:var(--soft);cursor:pointer}
 #desktop-import input[type=checkbox]:checked{background:var(--teal)}
 #desktop-import input[type=checkbox]:checked:after{content:"";width:6px;height:11px;border:solid var(--soft);border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}

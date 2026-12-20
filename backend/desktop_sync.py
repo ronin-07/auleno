@@ -31,6 +31,14 @@ class Drive:
         self.account = ''
         self.expiry = 0
         self.cursor = 0
+        self.reset_browser()
+
+    def reset_browser(self):
+        self.pending.clear()
+        self.folders = {}
+        self.handles = {}
+        self.next_page = None
+        self.browse_allowed = False
 
     @property
     def key(self):
@@ -51,18 +59,85 @@ class Drive:
         account = user['user']['permissionId']
         if not account:
             raise HTTPException(403, 'Cannot verify Drive account.')
+        if self.account and self.account != account:
+            raise HTTPException(409, 'Disconnect the current Drive account before switching.')
+        scopes = tokens.get('scope', '').split()
         if 'code' in form:
             if reconnect:
                 owners = {self.account} if self.account else {row['drive_account'] for row in self.entries()}
                 if owners and account not in owners:
                     raise HTTPException(409, 'Choose the Google account originally used for these PDFs.')
-            if self.account and self.account != account:
-                raise HTTPException(409, 'Disconnect the current Drive account before switching.')
             if not tokens.get('refresh_token'):
                 raise HTTPException(401, 'Reconnect and grant offline access.')
             credential(self.key, tokens['refresh_token'])
+        self.browse_allowed = google.BROWSE_SCOPE in scopes
         self.account, self.headers = account, headers
         self.expiry = monotonic() + max(0, int(tokens.get('expires_in', 3600)) - 90)
+
+    def browse(self, client, request, deadline):
+        """One user-initiated page. Keep provider IDs and page tokens in the sidecar."""
+        google.check(self.ws.cancel, deadline)
+        if not self.browse_allowed:
+            raise HTTPException(403, 'Reconnect to allow read-only Drive browsing.')
+        parent = self.folders.get(request.folder) if request.folder else 'root'
+        if not parent:
+            raise HTTPException(409, 'Open My Drive again to refresh this folder.')
+        folder_type = 'application/vnd.google-apps.folder'
+        query = request.query.strip()
+        where = f"'{parent}' in parents"
+        if query:
+            escaped = query.replace('\\', '\\\\').replace("'", "\\'")
+            where = f"name contains '{escaped}'"
+        params = dict(q=f"trashed = false and ({where}) and "
+                        f"(mimeType = '{folder_type}' or mimeType = 'application/pdf')",
+                      fields='nextPageToken,files(id,name,mimeType,size,sha256Checksum,trashed)',
+                      spaces='drive', pageSize=50, orderBy='folder,name_natural')
+        if request.cursor:
+            if not self.next_page or self.next_page[:3] != (parent, query, request.cursor):
+                raise HTTPException(409, 'Refresh Drive to continue.')
+            params['pageToken'] = self.next_page[3]
+        response = client.get(google.API.rstrip('/'), headers=self.headers, params=params)
+        if response.status_code == 401:
+            self.expiry = 0
+            raise HTTPException(401, 'Drive session expired. Retry or reconnect.')
+        if response.status_code == 429:
+            raise HTTPException(429, 'Drive is busy. Try again later.')
+        data = response.raise_for_status().json()
+        google.check(self.ws.cancel, deadline)
+        # Reopening My Drive starts a fresh page set, preserving checked PDFs only.
+        if not request.folder and not request.cursor and not query:
+            keep = set(request.files)
+            self.folders.clear()
+            self.pending = {key: pair for key, pair in self.pending.items() if key in keep}
+            self.handles = {pair[0]: key for key, pair in self.pending.items()}
+        rows = []
+        for entry in data.get('files', []):
+            fid = entry['id']
+            if entry.get('trashed') or not re.fullmatch(r'[a-zA-Z0-9_-]{5,200}', fid):
+                continue
+            folder = entry['mimeType'] == folder_type
+            if not folder and entry['mimeType'] != 'application/pdf':
+                continue
+            size = int(entry.get('size', 0))
+            if fid not in self.handles:
+                if len(self.handles) >= 5000:
+                    raise HTTPException(409, 'Return to My Drive to browse more files.')
+                self.handles[fid] = secrets.token_hex(16)
+            key = self.handles[fid]
+            if folder:
+                self.folders[key] = fid
+            elif 0 < size <= google.LIMIT:
+                listed = {**entry, 'listed': True}
+                if key in request.files and key in self.pending and self.pending[key][1] != listed:
+                    raise HTTPException(409, 'A selected PDF changed. Deselect it and refresh Drive.')
+                self.pending[key] = (fid, listed)
+            else:
+                self.pending.pop(key, None)
+            rows.append(dict(id=key, name=entry['name'], folder=folder, size=size,
+                             disabled=not folder and key not in self.pending))
+        cursor = secrets.token_hex(16) if data.get('nextPageToken') else None
+        self.next_page = (parent, query, cursor, data['nextPageToken']) if cursor else None
+        return dict(entries=rows, cursor=cursor)
 
     def metadata(self, client, fid):
         if not re.fullmatch('[a-zA-Z0-9_-]{5,200}', fid):
@@ -138,7 +213,13 @@ class Drive:
         try:
             total = 0
             for key in keys:
+                google.check(ws.cancel, deadline)
                 fid, meta = self.pending[key]
+                if meta.get('listed'):
+                    fresh = self.metadata(client, fid)
+                    if any(fresh.get(k) != meta.get(k) for k in ('name', 'size', 'sha256Checksum')):
+                        raise HTTPException(409, 'A selected PDF changed. Refresh Drive and review it again.')
+                    meta = fresh
                 if fid in existing:
                     continue
                 resource = Resource(course_id=course, week_number=request.week_number, kind=request.kind,
@@ -169,6 +250,9 @@ class Drive:
                 ws.remove_copy(dest)
             raise
         self.pending.clear()
+        self.handles.clear()
+        self.folders.clear()
+        self.next_page = None
         return dict(added=len(rows), skipped=len(keys)-len(rows))
 
     def handle(self, request):
@@ -178,13 +262,13 @@ class Drive:
                 action = request.action
                 if action == 'disconnect':
                     credential(self.key, '')
-                    self.pending.clear()
+                    self.reset_browser()
                     self.account, self.headers, self.expiry = '', {}, 0
                     return dict(connected=False)
-                if action == 'reconnect':
+                if action in ('connect', 'reconnect'):
                     _, form = google.authorize(ws.cancel, monotonic()+270, pick=False)
                     ws.check_import()
-                    self.session(client, form, reconnect=True)
+                    self.session(client, form, reconnect=action == 'reconnect')
                     return dict(connected=True)
                 if action == 'pick':
                     deadline = monotonic()+270
@@ -198,6 +282,7 @@ class Drive:
                         key = secrets.token_hex(16)
                         pending[key] = (fid, meta)
                         files.append(dict(id=key, name=meta['name'], size=int(meta['size'])))
+                    self.reset_browser()
                     self.pending = pending
                     return dict(files=files, connected=True)
                 records = self.entries()
@@ -210,6 +295,8 @@ class Drive:
                         return dict(connected=False, reconnect=True)
                     raise
                 deadline = monotonic()+90
+                if action == 'browse':
+                    return self.browse(client, request, deadline)
                 if action == 'link':
                     return self.link(client, request, deadline)
                 if action == 'availability':
@@ -251,6 +338,6 @@ class Drive:
                 titles = {r['id']: r['title'] for r in ws.store.list(OWNER, 'resources')}
                 linked = [dict(id=r['id'], name=titles[r['id']], offline=r['offline']) for r in records
                           if r['id'] in titles and r['drive_account'] == self.account]
-                return dict(connected=True, count=len(records), failed=failed, linked=linked)
+                return dict(connected=True, browsing=self.browse_allowed, count=len(records), failed=failed, linked=linked)
         except FAILURES:
             raise HTTPException(503, 'Drive unavailable. Check your connection and secure storage.') from None

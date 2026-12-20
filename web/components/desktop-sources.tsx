@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { suggestDestination } from '@/lib/drive-suggestion';
 import { SectionTitle } from './common';
-import { Cloud, HardDrive, FolderPlus, LoaderCircle, RefreshCw } from 'lucide-react';
+import { Cloud, HardDrive, Folder, FolderPlus, LoaderCircle, RefreshCw } from 'lucide-react';
 import { desktopSource, type DesktopSourceState, type DesktopDestination, type DesktopPdfMode } from '@/lib/desktop';
 import { ResourceAssignmentFields } from '@/components/resources-view';
 import { isExamResource } from '@/lib/resource-links';
@@ -62,6 +62,7 @@ export function useDesktopSources(enabled: boolean, drive: boolean) {
   const [status,setStatus]=useState('Checking Drive…');
   const [linked,setLinked]=useState<{id:string;name:string;offline:boolean}[]>([]);
   const [reconnect,setReconnect]=useState(false);
+  const [browsing,setBrowsing]=useState(false);
   const [connected,setConnected]=useState(false);
   const [syncing,setSyncing]=useState(false);
   const syncingRef=useRef(false);
@@ -70,11 +71,12 @@ export function useDesktopSources(enabled: boolean, drive: boolean) {
     syncingRef.current=true;
     setSyncing(true);
     try {
-      const result=await desktopSource<{connected:boolean;reconnect?:boolean;count:number;failed:number;linked?:typeof linked}>('sync');
+      const result=await desktopSource<{connected:boolean;browsing?:boolean;reconnect?:boolean;count:number;failed:number;linked?:typeof linked}>('sync');
       setReconnect(!!result.reconnect);
       setConnected(result.connected);
+      setBrowsing(!!result.browsing);
       setLinked(result.linked??[]);
-      setStatus(result.reconnect?'Reconnect to resume sync. Your PDFs are preserved.':!result.connected?'Choose PDFs to connect Google Drive.':result.failed?
+      setStatus(result.reconnect?'Reconnect to resume sync. Your PDFs are preserved.':!result.connected?'Connect Google Drive to choose PDFs.':result.failed?
         result.failed+' PDFs could not sync. Check access and retry.':
         result.count+' linked · Last checked '+new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}));
     } catch {setStatus('Sync paused. Check your connection or reconnect Drive.');}
@@ -87,7 +89,7 @@ export function useDesktopSources(enabled: boolean, drive: boolean) {
     window.addEventListener('online',sync);
     return ()=>{clearInterval(timer);window.removeEventListener('online',sync);};
   },[enabled,drive,sync]);
-  return enabled ? { folders, drive, error, refresh, scanning, sync, syncing, status, connected, linked, reconnect } : null;
+  return enabled ? { folders, drive, error, refresh, scanning, sync, syncing, status, browsing, connected, linked, reconnect } : null;
 }
 
 type ImportProgress = {phase: string; cancelled: boolean};
@@ -123,6 +125,11 @@ export function ImportControls() {
 
 type Sources = NonNullable<ReturnType<typeof useDesktopSources>>;
 
+type DriveEntry = {id:string; name:string; size:number; folder:boolean; disabled:boolean};
+type Location = {path: DriveEntry[]; query:string};
+type DrivePage = Location & {entries:DriveEntry[]; cursor?:string};
+const root: Location = {path:[], query:''};
+
 export function SourceImport({ sources, drive, courses, initial, busy, onUploading, onImported }: {
   sources: Sources; drive: boolean; courses: Course[]; initial: DesktopDestination | null; busy: boolean;
   onUploading: (pending: boolean) => void; onImported: (message: string) => Promise<void>;
@@ -135,9 +142,10 @@ export function SourceImport({ sources, drive, courses, initial, busy, onUploadi
   const [checked, setChecked] = useState<string[]>([]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const [picked,setPicked]=useState<{id:string;name:string;size:number}[]>([]);
-  const [marked,setMarked]=useState<string[]>([]);
-  const chosen=picked.filter(f=>marked.includes(f.id));
+  const [page,setPage]=useState<DrivePage|null>(null);
+  const [search,setSearch]=useState('');
+  const [chosen,setChosen]=useState<DriveEntry[]>([]);
+  const marked=chosen.map(file=>file.id);
   const suggestion=suggestDestination(chosen.map(f=>f.name),courses);
   const sync=sources.sync;
   const availability=async(id:string,offline:boolean)=>{
@@ -148,11 +156,36 @@ export function SourceImport({ sources, drive, courses, initial, busy, onUploadi
     } catch(failure){setError(failure instanceof Error?failure.message:'Could not update storage.');}
     finally {setPending(false);onUploading(false);}
   };
-  const account=async(action:'pick'|'disconnect'|'reconnect')=>{
+  const browse=async(location:Location, cursor?:string)=>{
+    setError(''); setPending(true); onUploading(true);
+    try {
+      const result=await desktopSource<Pick<DrivePage,'entries'|'cursor'>>('browse',{
+        folder:location.path.at(-1)?.id, query:location.query, cursor, files:marked,
+      });
+      const entries=cursor && page ? [...page.entries, ...result.entries] : result.entries;
+      setPage({...location,cursor:result.cursor,entries:[...new Map(entries.map(f=>[f.id,f])).values()]});
+      setSearch(location.query);
+    } catch(failure){
+      setError(failure instanceof Error?failure.message:'Could not browse Drive.');
+      void sync();
+    } finally {setPending(false);onUploading(false);}
+  };
+  const toggle=(file:DriveEntry)=>{
+    if(marked.includes(file.id)){
+      setChosen(chosen.filter(f=>f.id!==file.id));
+    } else if(marked.length<30){
+      setChosen([...chosen,file]);
+    }
+  };
+  const account=async(action:'connect'|'disconnect'|'reconnect')=>{
     setError('');setPending(true);onUploading(true);
     try {
-      const result=await desktopSource<{files?:typeof picked}>(action);
-      if(action!=='reconnect'){setPicked(result.files??[]);setMarked((result.files??[]).map(f=>f.id));}
+      await desktopSource(action);
+      if(action==='disconnect'){
+        setChosen([]); setPage(null); setSearch('');
+      } else {
+        await browse(root);
+      }
       void sync();
     } catch(failure){setError(failure instanceof Error?failure.message:'Drive unavailable.');}
     finally {setPending(false);onUploading(false);}
@@ -170,7 +203,7 @@ export function SourceImport({ sources, drive, courses, initial, busy, onUploadi
         destination: { courseId: courseId || undefined, weekNumber: courseId && week && !isExamResource(kind) ? week : undefined, kind },
       });
       setChecked([]);
-      if(drive){setMarked([]);setPicked([]);void sync();}
+      if(drive){setChosen([]);setPage(null);void sync();}
       void sources.refresh();
       await onImported(`${result.added} added · ${result.skipped} already in this destination`);
     } catch (failure) {
@@ -185,14 +218,44 @@ export function SourceImport({ sources, drive, courses, initial, busy, onUploadi
       <div className="desktop-file-selection drive-summary">
         <span role="status">{sources.syncing?'Checking Drive…':sources.status}</span>
         {sources.connected&&<button type="button" className="btn small secondary" disabled={blocked||sources.syncing} onClick={()=>void sync()}><RefreshCw size={15}/> Sync now</button>}
-        {sources.reconnect&&<button type="button" className="btn small primary" disabled={blocked||sources.syncing}
-          onClick={()=>void account('reconnect')}>Reconnect Google Drive</button>}
         {sources.connected&&<button type="button" className="btn small secondary" disabled={blocked||sources.syncing}
           onClick={()=>void account('disconnect')}>Disconnect</button>}
       </div>
-      <button type="button" className="btn primary" disabled={blocked} onClick={()=>void account('pick')}>
-        <Cloud size={16}/> {sources.connected||sources.reconnect?'Choose PDFs in Google Drive':'Connect and choose PDFs'}
-      </button>
+      {!sources.browsing && <p>Read-only access lets Auleno see and download all Drive files. Browse folders and choose PDFs here. No Drive indexing.</p>}
+      {(!page || !sources.browsing) && <button type="button" className="btn primary" disabled={blocked||sources.syncing}
+        onClick={()=>sources.browsing?void browse(root):void account(sources.connected||sources.reconnect?'reconnect':'connect')}>
+        <Cloud size={16}/> {sources.browsing?'Browse Drive folders':sources.reconnect?'Reconnect Google Drive':
+          sources.connected?'Allow read-only browsing':'Connect Google Drive'}
+      </button>}
+      {page && sources.browsing && <>
+        <div className="desktop-file-selection">
+          <button type="button" className="btn secondary small" disabled={blocked}
+            onClick={()=>void browse(root)}>My Drive</button>
+          {(page.path.length>0 || page.query) && <button type="button" className="btn secondary small" disabled={blocked}
+            onClick={()=>void browse({path:page.path.slice(0,-1),query:''})}>Back</button>}
+          <span style={{overflowWrap:'anywhere'}}>{page.query?'Results for “'+page.query+'”':page.path.map(f=>f.name).join(' / ')}</span>
+          <button type="button" className="btn secondary small" disabled={blocked} onClick={()=>setPage(null)}>Hide folders</button>
+        </div>
+        <div className="desktop-file-selection">
+          <input type="search" aria-label="Search Drive by name" placeholder="Drive name starts with…" maxLength={160}
+            style={{minWidth:0,maxWidth:'100%'}} value={search} disabled={blocked} onChange={e=>setSearch(e.target.value)}
+            onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void browse({path:[],query:search.trim()});}}}/>
+          <button type="button" className="btn small secondary" disabled={blocked} onClick={()=>void browse({path:[],query:search.trim()})}>Search Drive</button>
+          <span role="status">{chosen.length} of 30 selected</span>
+          <ul aria-label="Drive folders and PDFs">{page.entries.map(file=><li key={file.id}>
+            {file.folder ? <button type="button" className="btn small secondary" disabled={blocked}
+              style={{whiteSpace:'normal',overflowWrap:'anywhere',maxWidth:'100%'}}
+              onClick={()=>void browse({path:[...page.path,file],query:''})}>
+              <Folder size={15}/>{file.name}</button> :
+              <label style={{overflowWrap:'anywhere'}}><input type="checkbox" checked={marked.includes(file.id)}
+                disabled={blocked||file.disabled||(!marked.includes(file.id)&&chosen.length>=30)}
+                onChange={()=>toggle(file)}/> {file.name}{file.disabled?' · Empty or exceeds 100 MiB':''}</label>}
+          </li>)}</ul>
+          {!page.entries.length&&!page.cursor&&<p role="status">No folders or PDFs found.</p>}
+          {page.cursor&&<button type="button" className="btn small secondary" disabled={blocked}
+            onClick={()=>void browse(page,page.cursor)}>Show more</button>}
+        </div>
+      </>}
       </div>
       {!!sources.linked.length&&<details><summary>Manage offline copies</summary>
         {sources.linked.map(file=><div key={file.id} className="desktop-file-selection">
@@ -201,9 +264,10 @@ export function SourceImport({ sources, drive, courses, initial, busy, onUploadi
             onClick={()=>void availability(file.id,file.offline)}>{file.offline?'Remove offline copy':'Make available offline'}</button>
         </div>)}
       </details>}
-      {picked.map(f=><p key={f.id}><label style={{overflowWrap:'anywhere'}}>
-        <input type="checkbox" disabled={blocked} checked={marked.includes(f.id)}
-          onChange={e=>setMarked(e.target.checked?[...marked,f.id]:marked.filter(id=>id!==f.id))}/>
+      {!!chosen.length&&<p>Selected PDFs</p>}
+      {chosen.map(f=><p key={f.id}><label style={{overflowWrap:'anywhere'}}>
+        <input type="checkbox" disabled={blocked} checked
+          onChange={()=>toggle(f)}/>
         {' '}{f.name} · {(f.size/1048576).toFixed(1)} MB</label></p>)}
       {suggestion&&<button className="btn secondary small" disabled={blocked} type="button"
         onClick={()=>{setCourse(suggestion.course.id);setWeek(suggestion.week);}}>

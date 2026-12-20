@@ -43,8 +43,8 @@ export type DesktopSourceState = {
   folders: { id: string; name: string; warning: string; files: { id: string; name: string }[] }[];
 };
 
-export function desktopSource<T>(action: 'watch' | 'scan' | 'forget' | 'add' | 'drive' | 'pick' | 'reconnect' | 'link' | 'sync' | 'disconnect' | 'availability' | 'cancel' | 'progress', options: {
-  folder?: string; files?: string[]; mode?: DesktopPdfMode; destination?: DesktopDestination;
+export function desktopSource<T>(action: 'connect' | 'browse' | 'watch' | 'scan' | 'forget' | 'add' | 'drive' | 'pick' | 'reconnect' | 'link' | 'sync' | 'disconnect' | 'availability' | 'cancel' | 'progress', options: {
+  query?: string; cursor?: string; folder?: string; files?: string[]; mode?: DesktopPdfMode; destination?: DesktopDestination;
 } = {}) {
   return desktopCommand<T>('desktop_sources', { action, ...options });
 }
